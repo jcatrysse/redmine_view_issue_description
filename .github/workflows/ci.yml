@@ -1,0 +1,89 @@
+name: CI
+
+# Plugin tests on PostgreSQL 16 and MySQL 8 against Redmine 7.0-stable-GEOxyz.
+# push is limited to the work branch ci/actions on purpose (see CLAUDE.md: no general automatic triggers).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/actions]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [postgresql, mysql]
+    env:
+      RAILS_ENV: test
+      PLUGIN: redmine_view_issue_description
+    steps:
+      - name: Start database
+        run: |
+          if [ "${{ matrix.db }}" = postgresql ]; then
+            docker run -d --name db -p 5432:5432 -e POSTGRES_USER=redmine -e POSTGRES_PASSWORD=redmine -e POSTGRES_DB=redmine_test postgres:16
+            until docker exec db pg_isready -U redmine; do sleep 2; done
+          else
+            docker run -d --name db -p 3306:3306 -e MYSQL_ROOT_PASSWORD=redmine -e MYSQL_DATABASE=redmine_test mysql:8
+            until docker exec db mysqladmin ping -h 127.0.0.1 -uroot -predmine --silent; do sleep 2; done
+          fi
+
+      - name: Install ImageMagick
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+
+      - name: Check out Redmine
+        uses: actions/checkout@v4
+        with:
+          repository: jcatrysse/redmine
+          ref: 7.0-stable-GEOxyz
+          path: redmine
+
+      - name: Check out plugin
+        uses: actions/checkout@v4
+        with:
+          path: redmine/plugins/${{ env.PLUGIN }}
+
+      - name: Configure database
+        working-directory: redmine
+        run: |
+          if [ "${{ matrix.db }}" = postgresql ]; then
+            printf 'test:\n  adapter: postgresql\n  database: redmine_test\n  host: 127.0.0.1\n  username: redmine\n  password: redmine\n  encoding: unicode\n' > config/database.yml
+          else
+            printf 'test:\n  adapter: mysql2\n  database: redmine_test\n  host: 127.0.0.1\n  username: root\n  password: redmine\n  encoding: utf8mb4\n' > config/database.yml
+          fi
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: redmine
+
+      - name: Prepare database
+        working-directory: redmine
+        run: bundle exec rake db:create db:migrate redmine:plugins:migrate
+
+      - name: Plugin tests
+        working-directory: redmine
+        run: |
+          set -o pipefail
+          bundle exec rake redmine:plugins:test NAME=${PLUGIN} 2>&1 | tee test.log
+          runs=$(grep -Eo '^[0-9]+ runs' test.log | awk '{s+=$1} END {print s+0}')
+          echo "Tests run: $runs"
+          [ "$runs" -gt 0 ] || { echo "No tests were run"; exit 1; }
+
+      - name: Plugin specs
+        if: ${{ !cancelled() }}
+        working-directory: redmine
+        run: |
+          set -o pipefail
+          bundle exec ruby -e 'load Gem.bin_path("rspec-core", "rspec")' -- \
+            -I plugins/${PLUGIN}/spec plugins/${PLUGIN}/spec 2>&1 | tee spec.log
+          examples=$(grep -Eo '^[0-9]+ examples' spec.log | awk '{s+=$1} END {print s+0}')
+          echo "Examples run: $examples"
+          [ "$examples" -gt 0 ] || { echo "No examples were run"; exit 1; }
