@@ -29,6 +29,9 @@
 * Attachments follow the issue details permission, also the stored emails of the
   helpdesk plugin; the attachments column of the issue list is empty for an
   issue the user may not open.
+* The Last notes column of the issue lists, the notes and file names in the
+  changes feed and the last comment on the cards of redmine_agile follow the
+  issue details permission.
 * Issue lists no longer show the description of issues the user may not open:
   HTML description column, CSV, PDF, Atom and `GET /issues.json` / `.xml`
   (the description reads `null` there). Before, the column was only hidden as a

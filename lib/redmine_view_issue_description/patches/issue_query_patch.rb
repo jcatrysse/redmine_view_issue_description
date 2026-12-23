@@ -28,6 +28,12 @@ module RedmineViewIssueDescription
         issues
       end
 
+      # The changes feed (/issues/changes.atom): the update stays, its notes and
+      # file names do not.
+      def journals(options = {})
+        Journal.vid_hide_unopenable_notes(super, User.current)
+      end
+
       private
 
       def vid_preload(records, associations)

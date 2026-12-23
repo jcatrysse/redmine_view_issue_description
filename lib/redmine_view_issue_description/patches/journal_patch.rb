@@ -31,13 +31,17 @@ module RedmineViewIssueDescription
     # the user may not open the event stays and its notes are left out.
     module JournalActivityPatch
       def find_events(event_type, user, from, to, options)
-        events = super
-        return events if user.admin? || events.empty?
+        vid_hide_unopenable_notes(super, user)
+      end
 
-        issues = events.map(&:issue).compact.uniq # preloaded by the activity scope
-        openable = Issue.vid_openable_ids(issues, user)
-        events.each { |journal| journal.vid_hide_notes! unless openable.include?(journal.journalized_id) }
-        events
+      # Hides the notes of the loaded journals (issue preloaded) whose issue the
+      # user may not open.
+      def vid_hide_unopenable_notes(journals, user)
+        return journals if user.admin? || journals.empty?
+
+        openable = Issue.vid_openable_ids(journals.map(&:issue).compact.uniq, user)
+        journals.each { |journal| journal.vid_hide_notes! unless openable.include?(journal.journalized_id) }
+        journals
       end
     end
   end
