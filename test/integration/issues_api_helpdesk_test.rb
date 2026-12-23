@@ -64,4 +64,32 @@ class IssuesApiHelpdeskTest < Redmine::IntegrationTest
     assert_response :success
     assert_equal 'Jane Customer', response.parsed_body['issue']['helpdesk_ticket']['contact']['name']
   end
+
+  # redmine_issue_field_visibility hides core fields per role; the source email
+  # of a ticket holds the description too.
+  if Redmine::Plugin.installed?(:redmine_issue_field_visibility)
+    test 'no content and no source email when the description is hidden from the user' do
+      vid_grant(@role, :view_issue_description, :view_helpdesk_tickets)
+      Attachment.create!(container: @issue.helpdesk_ticket, author: User.find(1), filename: 'message.eml',
+                         file: 'Mail body')
+      assert_equal ['Mail body', 'message.eml', 'Mail body', 'message.eml'], content_and_source('dlopper', 'foo')
+
+      hidden = { 'hiddenfields' => { @role.id.to_s => { 'description' => '1' } } }
+      with_settings plugin_redmine_issue_field_visibility: hidden do
+        assert_equal [nil, nil, '', nil], content_and_source('dlopper', 'foo')
+        assert_equal ['Mail body', 'message.eml', 'Mail body', 'message.eml'], content_and_source('admin')
+      end
+    end
+
+    # content and message_file of the ticket, from JSON and from XML
+    def content_and_source(*login)
+      get "/issues/#{@issue.id}.json", params: { include: 'helpdesk_ticket' }, headers: credentials(*login)
+      json = response.parsed_body['issue']['helpdesk_ticket']
+      assert_equal 'Jane Customer', json['contact']['name']
+      get "/issues/#{@issue.id}.xml", params: { include: 'helpdesk_ticket' }, headers: credentials(*login)
+      xml = Nokogiri::XML(response.body).at_xpath('/issue/helpdesk_ticket')
+      [json['content'], json.dig('message_file', 'filename'),
+       xml.at_xpath('content').text, xml.at_xpath('message_file/filename')&.text]
+    end
+  end
 end

@@ -157,6 +157,16 @@ module RedmineViewIssueDescription
             @issue.description_access_granted?(User.current)
         end
 
+        # The rule of redmine_contacts_helpdesk for its own API, also for versions of it
+        # without that method: redmine_issue_field_visibility hides core fields per
+        # role, and the source email of a ticket holds the description too.
+        def vid_ticket_description_hidden?
+          return @issue.helpdesk_description_hidden? if @issue.respond_to?(:helpdesk_description_hidden?)
+
+          defined?(::RedmineIssueFieldVisibility) &&
+            ::RedmineIssueFieldVisibility.hidden_core_fields(User.current, @issue.project).include?('description')
+        end
+
         # ── JSON injection ───────────────────────────────────────────────────
 
         def vid_inject_json(has_changesets_new, has_journal_messages, has_helpdesk)
@@ -198,7 +208,7 @@ module RedmineViewIssueDescription
             'cc_address' => ticket.cc_address,
             'message_id' => ticket.message_id,
             'ticket_date' => vid_format_date(ticket.ticket_date),
-            'content' => ticket.issue.description,
+            'content' => (ticket.issue.description unless vid_ticket_description_hidden?),
             'source' => ticket.ticket_source_name,
             'is_incoming' => ticket.is_incoming,
             'reaction_time' => ticket.reaction_time || '',
@@ -215,7 +225,7 @@ module RedmineViewIssueDescription
             data['contact'] = { 'id' => ticket.contact_id, 'name' => contact.name }
           end
 
-          if ticket.message_file.present?
+          if ticket.message_file.present? && !vid_ticket_description_hidden?
             data['message_file'] = vid_attachment_hash(ticket.message_file)
           end
 
@@ -323,7 +333,7 @@ module RedmineViewIssueDescription
           ht.add_child(vid_xml_text(doc, 'cc_address', ticket.cc_address))
           ht.add_child(vid_xml_text(doc, 'message_id', ticket.message_id))
           ht.add_child(vid_xml_text(doc, 'ticket_date', vid_format_date(ticket.ticket_date)))
-          ht.add_child(vid_xml_text(doc, 'content', ticket.issue.description))
+          ht.add_child(vid_xml_text(doc, 'content', (ticket.issue.description unless vid_ticket_description_hidden?)))
           ht.add_child(vid_xml_text(doc, 'source', ticket.ticket_source_name))
           ht.add_child(vid_xml_text(doc, 'is_incoming', ticket.is_incoming))
           ht.add_child(vid_xml_text(doc, 'reaction_time', ticket.reaction_time || ''))
@@ -340,7 +350,7 @@ module RedmineViewIssueDescription
           ht.add_child(vid_xml_text(doc, 'vote', ticket.vote))
           ht.add_child(vid_xml_text(doc, 'vote_comment', ticket.vote_comment))
 
-          if ticket.message_file.present?
+          if ticket.message_file.present? && !vid_ticket_description_hidden?
             ht.add_child(vid_attachment_xml(doc, 'message_file', ticket.message_file))
           end
 

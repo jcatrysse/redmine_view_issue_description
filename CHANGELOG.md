@@ -44,6 +44,8 @@
 * Helpdesk 4.3: the `helpdesk_ticket` API section reads the contact through
   `HelpdeskTicket#contact` (renamed from `#customer`); the section disappeared
   with helpdesk 4.3.x.
+* The `helpdesk_ticket` API section follows redmine_issue_field_visibility for
+  the description of the ticket.
 * Add watchers modal: users checked on one page of candidates stay checked on
   another page.
 * Rails tests against a real database (`test/`) and browser scenarios
