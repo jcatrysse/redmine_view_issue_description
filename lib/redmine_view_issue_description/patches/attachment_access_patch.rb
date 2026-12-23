@@ -21,12 +21,26 @@ module RedmineViewIssueDescription
         super && vid_attachments_issue.detail_access_granted?(user)
       end
 
-      private
-
+      # The issue whose page decides on the attachments of this record.
       def vid_attachments_issue
         return self if is_a?(Issue)
 
         respond_to?(:journal) ? journal.issue : issue
+      end
+    end
+
+    # redmine_xapian makes attachments searchable (core does not) and links each
+    # result to its file: leave out the files of an issue the user may not open.
+    module AttachmentSearchPatch
+      def search_result_ranks_and_ids(tokens, user = User.current, projects = nil, options = {})
+        ranks_and_ids = super
+        return ranks_and_ids if ranks_and_ids.empty? || user.admin?
+
+        containers = %w[Issue HelpdeskTicket JournalMessage]
+        issues = where(id: ranks_and_ids.map(&:last), container_type: containers).preload(:container)
+                 .to_h { |attachment| [attachment.id, attachment.container&.vid_attachments_issue] }
+        openable = Issue.vid_openable_ids(issues.values.compact.uniq, user).to_set
+        ranks_and_ids.reject { |_, id| issues.key?(id) && !openable.include?(issues[id]&.id) }
       end
     end
   end
@@ -38,4 +52,9 @@ containers.each do |container|
   next if container.ancestors.include?(RedmineViewIssueDescription::Patches::AttachmentAccessPatch)
 
   container.prepend(RedmineViewIssueDescription::Patches::AttachmentAccessPatch)
+end
+
+if Attachment.respond_to?(:search_result_ranks_and_ids) &&
+   !Attachment.singleton_class.ancestors.include?(RedmineViewIssueDescription::Patches::AttachmentSearchPatch)
+  Attachment.singleton_class.prepend(RedmineViewIssueDescription::Patches::AttachmentSearchPatch)
 end
