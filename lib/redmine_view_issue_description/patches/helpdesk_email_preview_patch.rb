@@ -16,7 +16,7 @@ module RedmineViewIssueDescription
 end
 
 if defined?(HelpdeskEmailPreviewController) &&
-   !HelpdeskEmailPreviewController.ancestors.include?(RedmineViewIssueDescription::Patches::HelpdeskEmailPreviewPatch)
+   !(HelpdeskEmailPreviewController <= RedmineViewIssueDescription::Patches::HelpdeskEmailPreviewPatch)
   HelpdeskEmailPreviewController.include(RedmineViewIssueDescription::Patches::HelpdeskEmailPreviewPatch)
   HelpdeskEmailPreviewController.before_action :vid_authorize_message, only: [:show]
 end

@@ -19,7 +19,7 @@ module RedmineViewIssueDescription
   end
 end
 
-unless PreviewsController.ancestors.include?(RedmineViewIssueDescription::Patches::PreviewsControllerPatch)
+unless PreviewsController <= RedmineViewIssueDescription::Patches::PreviewsControllerPatch
   PreviewsController.include(RedmineViewIssueDescription::Patches::PreviewsControllerPatch)
   PreviewsController.before_action :vid_authorize_issue_preview, only: [:issue]
 end

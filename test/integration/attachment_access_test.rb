@@ -181,7 +181,7 @@ class AttachmentAccessTest < Redmine::IntegrationTest
                                              headers: credentials('dlopper', 'foo')
       assert_response :success
       issue = response.parsed_body['issues'].detect { |i| i['id'] == @issue.id }
-      issue['attachments'].map { |attachment| attachment['filename'] }
+      issue['attachments'].pluck('filename')
     end
     assert_equal [], names.call
 

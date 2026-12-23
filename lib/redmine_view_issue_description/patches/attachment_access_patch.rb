@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require_dependency 'issue'
 
 module RedmineViewIssueDescription
@@ -32,13 +33,21 @@ module RedmineViewIssueDescription
     # redmine_xapian makes attachments searchable (core does not) and links each
     # result to its file: leave out the files of an issue the user may not open.
     module AttachmentSearchPatch
+      # What to load per container type to reach the issue without a query per file.
+      ISSUE_PATHS = {
+        'Issue' => :container,
+        'HelpdeskTicket' => { container: :issue },
+        'JournalMessage' => { container: { journal: :issue } }
+      }.freeze
+
       def search_result_ranks_and_ids(tokens, user = User.current, projects = nil, options = {})
         ranks_and_ids = super
         return ranks_and_ids if ranks_and_ids.empty? || user.admin?
 
-        containers = %w[Issue HelpdeskTicket JournalMessage]
-        issues = where(id: ranks_and_ids.map(&:last), container_type: containers).preload(:container)
-                 .to_h { |attachment| [attachment.id, attachment.container&.vid_attachments_issue] }
+        attachments = ISSUE_PATHS.flat_map do |type, path|
+          where(id: ranks_and_ids.map(&:last), container_type: type).preload(path).to_a
+        end
+        issues = attachments.to_h { |attachment| [attachment.id, attachment.container&.vid_attachments_issue] }
         openable = Issue.vid_openable_ids(issues.values.compact.uniq, user).to_set
         ranks_and_ids.reject { |_, id| issues.key?(id) && !openable.include?(issues[id]&.id) }
       end
@@ -49,7 +58,7 @@ end
 containers = [Issue]
 containers += [HelpdeskTicket, JournalMessage] if defined?(HelpdeskTicket) && defined?(JournalMessage)
 containers.each do |container|
-  next if container.ancestors.include?(RedmineViewIssueDescription::Patches::AttachmentAccessPatch)
+  next if container <= RedmineViewIssueDescription::Patches::AttachmentAccessPatch
 
   container.prepend(RedmineViewIssueDescription::Patches::AttachmentAccessPatch)
 end
