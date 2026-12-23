@@ -64,6 +64,27 @@ module RedmineViewIssueDescription
           render_403 if @issues.any? { |issue| !issue.detail_access_granted?(user) }
         end
 
+        # before_action on bulk_update, after the check above. A tracker, a project or
+        # the private flag can open an issue as well: the change is tried on a record
+        # that is not saved, and refused when the user may open that one but not the
+        # issue as it is. A copy is refused as in vid_authorize_copy.
+        def vid_authorize_opening_change
+          user = User.current
+          closed = @issues.reject { |issue| issue.detail_access_granted?(user) }
+          return if closed.empty?
+          return render_403 if params[:copy].present?
+          return unless params[:issue].respond_to?(:slice)
+
+          attributes = parse_params_for_bulk_update(
+            params[:issue].slice(:project_id, :tracker_id, :status_id, :assigned_to_id, :is_private)
+          )
+          opened = Issue.where(id: closed.map(&:id)).any? do |issue|
+            issue.safe_attributes = attributes
+            issue.detail_access_granted?(user)
+          end
+          render_403 if opened
+        end
+
         # Returns true when the current user may access the issue description/detail page.
         # Paths to access:
         #   1. Global admin
@@ -407,6 +428,6 @@ IssuesController.include(RedmineViewIssueDescription::Patches::IssuesControllerP
 IssuesController.class_eval do
   before_action :vid_authorize_issue_detail, only: [:show, :edit, :update]
   before_action :vid_authorize_copy, only: [:new, :create]
-  before_action :vid_authorize_self_assignment, only: [:bulk_update]
+  before_action :vid_authorize_self_assignment, :vid_authorize_opening_change, only: [:bulk_update]
   after_action :inject_vid_api_sections, only: [:show]
 end
