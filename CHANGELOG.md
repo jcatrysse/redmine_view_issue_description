@@ -46,6 +46,8 @@
   with helpdesk 4.3.x.
 * The `helpdesk_ticket` API section follows redmine_issue_field_visibility for
   the description of the ticket.
+* The `helpdesk_ticket` API section follows the permission to view private
+  notes.
 * Add watchers modal: users checked on one page of candidates stay checked on
   another page.
 * Rails tests against a real database (`test/`) and browser scenarios

@@ -65,6 +65,39 @@ class IssuesApiHelpdeskTest < Redmine::IntegrationTest
     assert_equal 'Jane Customer', response.parsed_body['issue']['helpdesk_ticket']['contact']['name']
   end
 
+  test 'journals and journal_messages leave out the private notes the user may not read' do
+    @role.remove_permission!(:view_private_notes)
+    vid_grant(@role, :view_issue_description, :view_helpdesk_tickets)
+    add_message('Public note', author: User.find(1))
+    add_message('Private note', author: User.find(1), private_notes: true)
+    add_message('Own private note', author: User.find_by_login('dlopper'), private_notes: true)
+
+    assert_equal [['Public note', 'Own private note']] * 4, notes_and_messages('dlopper', 'foo')
+
+    @role.add_permission!(:view_private_notes)
+    assert_equal [['Public note', 'Private note', 'Own private note']] * 4, notes_and_messages('dlopper', 'foo')
+  end
+
+  def add_message(notes, author:, private_notes: false)
+    journal = Journal.create!(journalized: @issue, user: author, notes: notes, private_notes: private_notes)
+    JournalMessage.create!(journal: journal, contact: @issue.helpdesk_ticket.contact,
+                           from_address: 'jane@example.net', message_date: Time.now, is_incoming: true)
+  end
+
+  # The texts of journals and journal_messages, from JSON and from XML
+  def notes_and_messages(*login)
+    params = { include: 'helpdesk_ticket,journals,journal_messages' }
+    get "/issues/#{@issue.id}.json", params: params, headers: credentials(*login)
+    json = response.parsed_body['issue']['helpdesk_ticket']
+    get "/issues/#{@issue.id}.xml", params: params, headers: credentials(*login)
+    xml = Nokogiri::XML(response.body).at_xpath('/issue/helpdesk_ticket')
+    [json['journals'].sort_by { |j| j['id'] }.pluck('notes'),
+     json['journal_messages'].sort_by { |m| m['journal_id'] }.pluck('content'),
+     xml.xpath('journals/journal').sort_by { |j| j.at_xpath('id').text.to_i }.map { |j| j.at_xpath('notes').text },
+     xml.xpath('journal_messages/journal_message').sort_by { |m| m.at_xpath('journal_id').text.to_i }
+        .map { |m| m.at_xpath('content').text }]
+  end
+
   # redmine_issue_field_visibility hides core fields per role; the source email
   # of a ticket holds the description too.
   if Redmine::Plugin.installed?(:redmine_issue_field_visibility)

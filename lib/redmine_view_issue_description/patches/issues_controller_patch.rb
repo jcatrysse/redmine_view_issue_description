@@ -230,16 +230,30 @@ module RedmineViewIssueDescription
           end
 
           if vid_include_param?('journal_messages')
-            data['journal_messages'] = ticket.issue.journal_messages.map { |jm| vid_journal_message_hash(jm) }
+            data['journal_messages'] = vid_readable_messages(ticket).map { |jm| vid_journal_message_hash(jm) }
           end
 
           if vid_include_param?('journals')
-            data['journals'] = ticket.journals.map do |j|
+            data['journals'] = vid_readable_journals(ticket).map do |j|
               { 'id' => j.id, 'notes' => j.notes, 'created_on' => j.created_on }
             end
           end
 
           data
+        end
+
+        # Private notes as in Issue#visible_journals_with_index: only for their
+        # author and for who has view_private_notes.
+        def vid_readable_journals(ticket)
+          journals = ticket.journals.to_a
+          return journals if User.current.allowed_to?(:view_private_notes, @issue.project)
+
+          journals.select { |j| !j.private_notes? || j.user_id == User.current.id }
+        end
+
+        def vid_readable_messages(ticket)
+          readable_ids = vid_readable_journals(ticket).map(&:id)
+          ticket.issue.journal_messages.select { |jm| readable_ids.include?(jm.journal_id) }
         end
 
         # Helpdesk 4.3 renamed HelpdeskTicket#customer to #contact; older
@@ -356,7 +370,7 @@ module RedmineViewIssueDescription
 
           if vid_include_param?('journal_messages')
             jm_array = vid_xml_node(doc, 'journal_messages', 'type' => 'array')
-            ticket.issue.journal_messages.each do |jm|
+            vid_readable_messages(ticket).each do |jm|
               jm_array.add_child(vid_journal_message_xml(doc, jm))
             end
             ht.add_child(jm_array)
@@ -364,7 +378,7 @@ module RedmineViewIssueDescription
 
           if vid_include_param?('journals')
             j_array = vid_xml_node(doc, 'journals', 'type' => 'array')
-            ticket.journals.each do |j|
+            vid_readable_journals(ticket).each do |j|
               j_node = vid_xml_node(doc, 'journal')
               j_node.add_child(vid_xml_text(doc, 'id', j.id))
               j_node.add_child(vid_xml_text(doc, 'notes', j.notes))
