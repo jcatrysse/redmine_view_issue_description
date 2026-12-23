@@ -26,6 +26,9 @@
   open the issue (admin, `view_issue_description`, assignee, watcher with
   `view_watched_issues`). The webhook payload carries the description and the
   journal, which the issue page refuses to the other users.
+* Attachments follow the issue details permission, also the stored emails of the
+  helpdesk plugin; the attachments column of the issue list is empty for an
+  issue the user may not open.
 * Issue lists no longer show the description of issues the user may not open:
   HTML description column, CSV, PDF, Atom and `GET /issues.json` / `.xml`
   (the description reads `null` there). Before, the column was only hidden as a

@@ -4,10 +4,11 @@ require_dependency 'issue_query'
 module RedmineViewIssueDescription
   module Patches
     # Issue lists (HTML block column, CSV, PDF, Atom, GET /issues.json and .xml)
-    # show the description only for issues the current user may open; for the
-    # others Issue#description reads nil. QueryPatch only hides the column as a
-    # whole, which is not enough when the permission is tracker-scoped or the
-    # list spans several projects.
+    # show the description and the attachments only for issues the current user
+    # may open; for the others Issue#description reads nil and Issue#attachments
+    # is empty. QueryPatch only hides the description column as a whole, which is
+    # not enough when the permission is tracker-scoped or the list spans several
+    # projects.
     module IssueQueryPatch
       def issues(options = {})
         issues = super
@@ -19,7 +20,10 @@ module RedmineViewIssueDescription
         unsure = issues.reject { |issue| issue.description_access_granted?(user) }
         vid_preload(unsure, [:assigned_to, :watcher_users]) if unsure.any?
         unsure.each do |issue|
-          issue.vid_hide_description! unless issue.detail_access_granted?(user)
+          next if issue.detail_access_granted?(user)
+
+          issue.vid_hide_description!
+          issue.vid_hide_attachments!
         end
         issues
       end

@@ -17,6 +17,7 @@ Some extra features have been added to improve the general usability.
 1. Global permission:
     * `view_activities_global`: controls access to the application-wide activity overview.
 1. Issue lists (description column, CSV, PDF, Atom, `GET /issues.json` and `.xml`) only show the description of issues the user may open; for the others it is empty (`null` in the API).
+1. Attachments follow the issue details permission: only users who may open an issue get its attachments.
 1. Redmine 7 webhooks: issue events are only sent to webhooks whose owner may open the issue.
 1. The description does not reach a user who may not open the issue in other places either: search neither shows nor matches it, the activity stream and the issue notification mails leave it out (the mail is still sent), and the description diff in the history, quoting the issue and copying it answer 403.
 1. API calls on `issues` have been extended with:
