@@ -69,7 +69,9 @@ if Redmine::Plugin.installed?(:redmine_agile)
         queries = 0
         counter = ->(*, payload) { queries += 1 unless payload[:name] == 'SCHEMA' || payload[:cached] }
         ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
-          issues.each { |issue| query.issue_last_comment(issue) }
+          comments = issues.filter_map { |issue| query.issue_last_comment(issue)&.notes }
+          assert_includes comments, 'Vidcard assigned comment'
+          assert_not_includes comments, 'Vidcard other comment'
         end
         queries
       end

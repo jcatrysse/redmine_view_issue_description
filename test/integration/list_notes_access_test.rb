@@ -144,5 +144,8 @@ class ListNotesAccessTest < Redmine::IntegrationTest
     8.times { |n| issue_with_note("more #{n}", assigned_to: n.even? ? User.find(2) : nil) }
 
     assert_equal before, warm.call
+    notes = query.call.issues.map(&:last_notes) + query.call.journals.map(&:notes)
+    assert_equal 2, notes.count('Vidlist assigned note')
+    assert_not_includes notes, 'Vidlist hidden note'
   end
 end
