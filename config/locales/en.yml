@@ -4,3 +4,4 @@ en:
   permission_view_watched_issues: "View watched issues"
   permission_view_activities_global: "View global activities"
   permission_view_activities: "View activities"
+  error_vid_change_opens_issue: "This change is not allowed: you are not authorized to open this issue."

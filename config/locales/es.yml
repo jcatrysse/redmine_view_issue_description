@@ -3,3 +3,4 @@ es:
   permission_view_activities_global: Ver actividades globales
   permission_view_issue_description: Vista de la descripción del ticket
   permission_view_watched_issues: Ver tickets vigilados
+  error_vid_change_opens_issue: "Este cambio no está permitido: no tiene autorización para abrir este ticket."

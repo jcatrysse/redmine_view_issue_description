@@ -4,3 +4,4 @@ nl:
   permission_view_activities_global: Bekijk globale activiteiten
   permission_view_issue_description: Bekijk issue beschrijving
   permission_view_watched_issues: Bekijk issues waar je watcher op bent
+  error_vid_change_opens_issue: "Deze wijziging is niet toegelaten: u heeft niet de juiste machtigingen om dit issue te openen."

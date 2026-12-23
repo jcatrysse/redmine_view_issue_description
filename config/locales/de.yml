@@ -3,3 +3,4 @@ de:
   permission_view_activities_global: Globale Aktivitäten anzeigen
   permission_view_issue_description: Ansicht der Ticketbeschreibung
   permission_view_watched_issues: Beobachtete Tickets anzeigen
+  error_vid_change_opens_issue: "Diese Änderung ist nicht erlaubt: Sie sind nicht berechtigt, dieses Ticket zu öffnen."

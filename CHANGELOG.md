@@ -23,6 +23,10 @@
   not open to themselves or to a group of theirs: as assignee they could then
   open it. Other changes that would open such an issue are refused the same way;
   the rest of bulk edit is unchanged.
+* The same rule is now on the issue itself, so it also holds for the edit pages
+  of other plugins: the change is not saved and the page shows why. Automatic
+  changes, mail replies and subtasks that go along with their parent are
+  unchanged.
 * Redmine 7 webhooks: an issue event is only delivered to hooks whose owner may
   open the issue (admin, `view_issue_description`, assignee, watcher with
   `view_watched_issues`). The webhook payload carries the description and the
