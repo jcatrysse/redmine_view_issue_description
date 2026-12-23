@@ -55,6 +55,7 @@ Rails.application.config.after_initialize do
   require_relative 'lib/redmine_view_issue_description/patches/webhook_patch'
   require_relative 'lib/redmine_view_issue_description/overrides/role_form_override'
   require_relative 'lib/redmine_view_issue_description/overrides/watchers_pagination_override'
+  require_relative 'lib/redmine_view_issue_description/overrides/agile_card_override'
 
   # Validate Deface selector targets still exist in the Redmine source.
   # If Redmine restructures its views, the overrides silently produce no match
