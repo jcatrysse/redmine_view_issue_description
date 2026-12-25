@@ -9,9 +9,9 @@ Redmine::Plugin.register :redmine_view_issue_description do
   requires_redmine version_or_higher: '4.0'
 
   project_module :issue_tracking do
-    permission :view_issue_description, {}
-    permission :view_watched_issues, {}
-    permission :view_activities, {}
+    permission :view_issue_description, {}, read: true
+    permission :view_watched_issues, {}, read: true
+    permission :view_activities, {}, read: true
   end
 
   permission :view_activities_global, {}

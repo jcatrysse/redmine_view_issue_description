@@ -52,6 +52,10 @@
   the description of the ticket.
 * The `helpdesk_ticket` API section follows the permission to view private
   notes.
+* Closed projects: `view_issue_description`, `view_watched_issues` and
+  `view_activities` keep working there, as core's view permissions do. Before,
+  only assignees and administrators could still open an issue of a closed
+  project, and the activity tab was gone for everyone. Changes stay refused.
 * Add watchers modal: users checked on one page of candidates stay checked on
   another page.
 * Rails tests against a real database (`test/`) and browser scenarios
