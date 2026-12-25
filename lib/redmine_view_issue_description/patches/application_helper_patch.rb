@@ -19,6 +19,26 @@ module RedmineViewIssueDescription
 
       private
 
+      ISSUE_LINK_RE = %r{<a class="issue [^>]*href="[^"]*/issues/(\d+)[^"]*"[^>]*>(.*?)</a>}m
+      private_constant :ISSUE_LINK_RE
+
+      # #123, ##123 and #123#note-4 in a text: core turns them into links with the
+      # class of the issue. Each issue is looked up once per view, also when many notes
+      # name it.
+      def parse_redmine_links(text, *args)
+        super
+        ids = text.scan(ISSUE_LINK_RE).map(&:first).uniq
+        return if ids.empty? || User.current.admin?
+
+        openable = ((@vid_openable_links ||= {})[User.current.id] ||= {})
+        unknown = ids - openable.keys
+        if unknown.any?
+          issues = Issue.where(id: unknown).preload(:project, :tracker)
+          issues.each { |issue| openable[issue.id.to_s] = vid_issue_openable?(issue) }
+        end
+        text.gsub!(ISSUE_LINK_RE) { |link| openable[$1] == false ? $2 : link }
+      end
+
       # Issue#detail_access_granted?, without a query per issue in a list: the ids
       # the user watches (or a group of theirs) are read once per view.
       def vid_issue_openable?(issue)
@@ -36,7 +56,18 @@ module RedmineViewIssueDescription
         @vid_watched_issue_ids[user.id].include?(issue.id)
       end
     end
+
+    # The issue lists: core links the number and the subject to the issue.
+    module QueriesHelperPatch
+      def column_value(column, item, value)
+        content = super
+        return content unless item.is_a?(Issue) && [:id, :subject].include?(column.name)
+
+        vid_issue_openable?(item) ? content : strip_links(content)
+      end
+    end
   end
 end
 
 ApplicationHelper.prepend(RedmineViewIssueDescription::Patches::ApplicationHelperPatch)
+QueriesHelper.prepend(RedmineViewIssueDescription::Patches::QueriesHelperPatch)

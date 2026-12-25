@@ -53,6 +53,18 @@ class VidApplicationHelperPatchTest < Redmine::HelperTest
                  link_to_issue(issue(subject: 'a <script> & b')).sub(/#\d+/, '#7')
   end
 
+  test 'an issue named in many texts is looked up once' do
+    named = issue
+    User.current = User.find(@dlopper.id)
+    loads = 0
+    counter = ->(*, payload) { loads += 1 if payload[:sql].match?(/SELECT .issues.\.\* FROM/) && !payload[:cached] }
+    texts = ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
+      Array.new(3) { textilizable("see ##{named.id}") }
+    end
+    assert_equal ["<p>see ##{named.id}</p>"], texts.uniq
+    assert_equal 4, loads # one per text by core, one for the three texts here
+  end
+
   test 'a list of links costs no query per issue' do
     vid_grant(@role, :view_watched_issues)
     ids = Array.new(6) { issue.id }

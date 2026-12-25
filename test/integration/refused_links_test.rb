@@ -2,7 +2,8 @@
 
 require_relative '../test_helper'
 
-# The issue page shows no link that ends in a refusal of this plugin.
+# The issue page, the issue lists and texts show no link that ends in a refusal
+# of this plugin.
 class RefusedLinksTest < Redmine::IntegrationTest
   include RedmineViewIssueDescription::TestHelper
 
@@ -62,6 +63,31 @@ class RefusedLinksTest < Redmine::IntegrationTest
     get "/issues/#{middle.id}"
     assert_select '.next-prev-links li.previous span', count: 1
     assert_select '.next-prev-links li.next a[href="/issues/%d"]' % after.id, count: 1
+  end
+
+  test 'the issue list links the number and subject only of an issue the user may open' do
+    ['/projects/ecookbook/issues', '/issues'].each do |path|
+      get path, params: { set_filter: 1, c: %w[id subject], sort: 'id:desc' }
+      assert_select "tr#issue-#{@related.id} td.id", text: @related.id.to_s
+      assert_select "tr#issue-#{@related.id} td.subject", text: 'Vidlink related'
+      assert_select "tr#issue-#{@related.id} a[href='/issues/#{@related.id}']", count: 0
+      assert_select "tr#issue-#{@issue.id} a[href='/issues/#{@issue.id}']", count: 2
+    end
+  end
+
+  test 'a text links only to an issue the user may open' do
+    text = [@related, @issue].map { |i| "* ##{i.id}, ###{i.id}, ##{i.id}#note-1, {{issue(#{i.id})}}" }.join("\n")
+    @issue.update_column(:description, text)
+    show
+    link = 'div.description li a[href^="/issues/%d"]'
+    assert_select link % @related.id, count: 0
+    assert_select link % @issue.id, count: 4
+    assert_select 'div.description li', text: "##{@related.id}, Bug ##{@related.id}: Vidlink related, " \
+                                              "##{@related.id}#note-1, Bug ##{@related.id}: Vidlink related"
+
+    Watcher.create!(watchable: @related, user: @dlopper)
+    show
+    assert_select link % @related.id, count: 4
   end
 
   test 'the age links to the activity only with view_activities' do
