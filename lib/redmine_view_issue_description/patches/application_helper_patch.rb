@@ -13,8 +13,16 @@ module RedmineViewIssueDescription
         content_tag('abbr', distance_of_time_in_words(Time.now, time), title: format_time(time))
       end
 
+      # Without the link: the same text as core builds.
       def link_to_issue(issue, options = {})
-        vid_issue_openable?(issue) ? super : strip_links(super)
+        return super if vid_issue_openable?(issue)
+
+        text = options[:tracker] == false ? "##{issue.id}" : "#{issue.tracker} ##{issue.id}"
+        unless options[:subject] == false
+          subject = options[:truncate] ? issue.subject.truncate(options[:truncate]) : issue.subject
+          text = "#{text}: #{subject}"
+        end
+        h(options[:project] ? "#{issue.project} - #{text}" : text)
       end
 
       private
@@ -60,10 +68,9 @@ module RedmineViewIssueDescription
     # The issue lists: core links the number and the subject to the issue.
     module QueriesHelperPatch
       def column_value(column, item, value)
-        content = super
-        return content unless item.is_a?(Issue) && [:id, :subject].include?(column.name)
+        return super unless item.is_a?(Issue) && [:id, :subject].include?(column.name)
 
-        vid_issue_openable?(item) ? content : strip_links(content)
+        vid_issue_openable?(item) ? super : h(value)
       end
     end
   end

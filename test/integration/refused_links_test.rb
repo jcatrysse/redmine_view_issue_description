@@ -75,6 +75,17 @@ class RefusedLinksTest < Redmine::IntegrationTest
     end
   end
 
+  test 'special characters in a subject show as typed' do
+    @related.update_column(:subject, 'A & B <x> "q"')
+    @parent.update_column(:subject, 'P & Q')
+    show
+    assert_includes response.body, "Bug ##{@related.id}: A &amp; B &lt;x&gt; &quot;q&quot;"
+    assert_includes response.body, "Bug ##{@parent.id}: P &amp; Q"
+    get '/issues', params: { set_filter: 1, c: %w[id subject], sort: 'id:desc' }
+    assert_select "tr#issue-#{@related.id} td.subject", html: 'A &amp; B &lt;x&gt; "q"'
+    assert_not_includes response.body, '&amp;amp;'
+  end
+
   test 'a text links only to an issue the user may open' do
     text = [@related, @issue].map { |i| "* ##{i.id}, ###{i.id}, ##{i.id}#note-1, {{issue(#{i.id})}}" }.join("\n")
     @issue.update_column(:description, text)

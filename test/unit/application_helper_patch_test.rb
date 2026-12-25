@@ -6,6 +6,7 @@ require_relative '../test_helper'
 class VidApplicationHelperPatchTest < Redmine::HelperTest
   include RedmineViewIssueDescription::TestHelper
   include ERB::Util
+  include QueriesHelper
 
   fixtures :projects, :users, :email_addresses, :members, :member_roles, :roles, :groups_users,
            :trackers, :projects_trackers, :enabled_modules, :issue_statuses,
@@ -48,9 +49,35 @@ class VidApplicationHelperPatchTest < Redmine::HelperTest
     end
   end
 
-  test 'without a link the subject stays escaped' do
-    assert_equal 'Bug #7: a &lt;script&gt; &amp; b',
-                 link_to_issue(issue(subject: 'a <script> & b')).sub(/#\d+/, '#7')
+  # As a view prints it: escaped once, whether the helper marks it safe or not.
+  def printed(html)
+    ERB::Util.html_escape(html).to_s
+  end
+
+  test 'without a link the subject is escaped once' do
+    named = issue(subject: 'A & B <x> "q"')
+    User.current = User.find(@dlopper.id)
+    subject = 'A &amp; B &lt;x&gt; &quot;q&quot;'
+
+    assert_equal "Bug ##{named.id}: #{subject}", printed(link_to_issue(named))
+    assert_equal "eCookbook - ##{named.id}: A &amp; ...", printed(link_to_issue(named, project: true, tracker: false, truncate: 7))
+    assert_equal "Bug ##{named.id}", printed(link_to_issue(named, subject: false))
+    assert_equal "<p>##{named.id}, Bug ##{named.id}: #{subject}</p>", printed(textilizable("##{named.id}, ###{named.id}"))
+
+    columns = IssueQuery.new.available_columns.index_by(&:name)
+    assert_equal subject, printed(column_content(columns[:subject], named))
+    assert_equal named.id.to_s, printed(column_content(columns[:id], named))
+  end
+
+  test 'the text without a link is the text of the link' do
+    named = issue(subject: 'A & B <x> "q"')
+    [{}, { truncate: 7 }, { subject: false }, { tracker: false }, { project: true }].each do |options|
+      User.current = User.find(1)
+      linked = link_to_issue(named, options)
+      User.current = User.find(@dlopper.id)
+      assert_includes linked, '<a '
+      assert_equal linked.gsub(%r{</?a\b[^>]*>}, ''), printed(link_to_issue(named, options)), options.inspect
+    end
   end
 
   test 'an issue named in many texts is looked up once' do
