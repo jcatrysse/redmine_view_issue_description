@@ -85,6 +85,18 @@ module RedmineViewIssueDescription
           render_403 if opened
         end
 
+        # Previous and Next on the issue page follow the last issue list; one that leads
+        # to an issue the user may not open is shown without its link, as at either end.
+        def retrieve_previous_and_next_issue_ids_with_vid
+          retrieve_previous_and_next_issue_ids_without_vid
+          ids = [@prev_issue_id, @next_issue_id].compact
+          return if ids.empty? || User.current.admin?
+
+          openable = Issue.vid_openable_ids(Issue.where(id: ids).to_a, User.current)
+          @prev_issue_id = nil unless openable.include?(@prev_issue_id)
+          @next_issue_id = nil unless openable.include?(@next_issue_id)
+        end
+
         # Returns true when the current user may access the issue description/detail page.
         # Paths to access:
         #   1. Global admin
@@ -455,3 +467,7 @@ IssuesController.class_eval do
   before_action :vid_authorize_self_assignment, :vid_authorize_opening_change, only: [:bulk_update]
   after_action :inject_vid_api_sections, only: [:show]
 end
+# prepend, not alias_method (Jan, 2026-10-07): see PrependChain.
+RedmineViewIssueDescription::PrependChain.wrap(IssuesController, :IssuesPreviousNext, :retrieve_previous_and_next_issue_ids,
+                                               with: :retrieve_previous_and_next_issue_ids_with_vid,
+                                               without: :retrieve_previous_and_next_issue_ids_without_vid)

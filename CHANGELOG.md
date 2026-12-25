@@ -56,6 +56,10 @@
   `view_activities` keep working there, as core's view permissions do. Before,
   only assignees and administrators could still open an issue of a closed
   project, and the activity tab was gone for everyone. Changes stay refused.
+* No link to a page the plugin refuses: the age of an issue or a note no longer
+  links to the project activity without `view_activities`, and a subtask, parent
+  or related issue the user may not open is shown without a link, as are
+  Previous and Next on the issue page.
 * Add watchers modal: users checked on one page of candidates stay checked on
   another page.
 * Rails tests against a real database (`test/`) and browser scenarios
