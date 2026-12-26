@@ -32,7 +32,7 @@ module RedmineViewIssueDescription
 
       # #123, ##123 and #123#note-4 in a text: core turns them into links with the
       # class of the issue. Each issue is looked up once per view, also when many notes
-      # name it.
+      # name it, and those in the notes of the page all together.
       def parse_redmine_links(text, *args)
         super
         ids = text.scan(ISSUE_LINK_RE).map(&:first).uniq
@@ -41,7 +41,8 @@ module RedmineViewIssueDescription
         openable = ((@vid_openable_links ||= {})[User.current.id] ||= {})
         unknown = ids - openable.keys
         if unknown.any?
-          issues = Issue.where(id: unknown).preload(:project, :tracker)
+          in_notes = @journals.to_a.grep(Journal).flat_map { |journal| journal.notes.to_s.scan(/#(\d+)/).flatten }
+          issues = Issue.where(id: unknown | (in_notes - openable.keys)).preload(:project, :tracker)
           issues.each { |issue| openable[issue.id.to_s] = vid_issue_openable?(issue) }
         end
         text.gsub!(ISSUE_LINK_RE) { |link| openable[$1] == false ? $2 : link }
