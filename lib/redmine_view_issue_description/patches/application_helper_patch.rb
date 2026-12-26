@@ -47,6 +47,19 @@ module RedmineViewIssueDescription
         text.gsub!(ISSUE_LINK_RE) { |link| openable[$1] == false ? $2 : link }
       end
 
+      # An event of the activity or the search results: false when it leads to an
+      # issue the user may not open. Events of other plugins (a ticket or a reply of
+      # the helpdesk) name their issue themselves or through their journal.
+      def vid_event_openable?(event)
+        url = event.event_url
+        return true unless url.is_a?(Hash) && url[:controller] == 'issues' && url[:action] == 'show'
+
+        issue = event if event.is_a?(Issue)
+        issue ||= event.issue if event.respond_to?(:issue)
+        issue ||= event.journal.issue if event.respond_to?(:journal) && event.journal
+        issue.nil? || vid_issue_openable?(issue)
+      end
+
       # Issue#detail_access_granted?, without a query per issue in a list: the ids
       # the user watches (or a group of theirs) are read once per view.
       def vid_issue_openable?(issue)
@@ -73,8 +86,30 @@ module RedmineViewIssueDescription
         vid_issue_openable?(item) ? super : h(value)
       end
     end
+
+    # The context menu of the issue lists: Edit and Copy are disabled, as core does
+    # without the permission, when their page refuses the issue.
+    module ContextMenusHelperPatch
+      def context_menu_link(name, url, options = {})
+        vid_refused_urls.include?(url) ? super(name, url, options.merge(disabled: true)) : super
+      end
+
+      private
+
+      def vid_refused_urls
+        @vid_refused_urls ||=
+          if @issues.blank? || @issues.all? { |issue| vid_issue_openable?(issue) }
+            []
+          elsif @issue
+            [edit_issue_path(@issue), project_copy_issue_path(@project, @issue)]
+          else
+            [bulk_edit_issues_path(ids: @issue_ids, copy: '1')]
+          end
+      end
+    end
   end
 end
 
 ApplicationHelper.prepend(RedmineViewIssueDescription::Patches::ApplicationHelperPatch)
 QueriesHelper.prepend(RedmineViewIssueDescription::Patches::QueriesHelperPatch)
+ContextMenusHelper.prepend(RedmineViewIssueDescription::Patches::ContextMenusHelperPatch)

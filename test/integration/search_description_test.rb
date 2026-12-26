@@ -62,7 +62,8 @@ class SearchDescriptionTest < Redmine::IntegrationTest
     get '/search', params: { q: 'Vidsubject', issues: '1' }
     assert_response :success
 
-    assert_select 'dt.issue a', text: /Vidsubject hidden/
+    assert_select 'dt.issue', text: /Vidsubject hidden/
+    assert_select 'dt.issue a', text: /Vidsubject hidden/, count: 0
     assert_select 'dd span.description', text: /Vidsecret word/, count: 0
     assert_select 'dd span.description', text: /Vidsecret assigned/
   end

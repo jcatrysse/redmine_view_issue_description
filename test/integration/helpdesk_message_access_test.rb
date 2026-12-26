@@ -46,6 +46,19 @@ if defined?(HelpdeskTicket)
       end
     end
 
+    test 'the activity shows the ticket and the reply without a link to an issue that is refused' do
+      vid_grant(@role, :view_activities)
+      log_user('dlopper', 'foo')
+      get '/projects/ecookbook/activity', params: { show_helpdesk_tickets: 1 }
+      assert_response :success
+      assert_select '#activity dt', text: /##{@issue.id}/, count: 2
+      assert_select "#activity dt a[href^='/issues/#{@issue.id}']", count: 0
+
+      vid_grant(@role, :view_issue_description)
+      get '/projects/ecookbook/activity', params: { show_helpdesk_tickets: 1 }
+      assert_select "#activity dt a[href^='/issues/#{@issue.id}']", count: 2
+    end
+
     test 'no stored email without detail access' do
       log_user('dlopper', 'foo')
 

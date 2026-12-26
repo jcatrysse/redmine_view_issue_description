@@ -6,7 +6,8 @@ import { P, issueId, showApi } from './_helpers.mjs';
 const t = await e2e('activity_description');
 await t.login('admin');
 const id = await issueId(t, 'E2E search issue');
-const event = () => t.page.locator(`dt.issue a[href$="/issues/${id}"]`).count();
+const event = () => t.page.locator('dt.issue', { hasText: `#${id} ` }).count();
+const link = () => t.page.locator(`dt.issue a[href$="/issues/${id}"]`).count();
 const description = () => t.page.locator('dd span.description', { hasText: 'Vidsearch secret' }).count();
 const from = new Date().toISOString().slice(0, 10);
 
@@ -23,6 +24,7 @@ await t.shot('manager-project', 'Manager (view_issue_description): events with d
 await t.login('reader');
 await t.go(`/projects/${P}/activity?show_issues=1&from=${from}`);
 if (!(await event())) t.problems.push('reader: the event is gone');
+if (await link()) t.problems.push('reader: the event links to the page that refuses the issue');
 if (await description()) t.problems.push('reader: description shown');
 // Round 3 (2026-10-07): the notes of an issue reader may not open are left out too.
 if (!(await t.page.locator('dt.issue-note').count())) t.problems.push('reader: the update event is gone');

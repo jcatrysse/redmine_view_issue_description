@@ -8,7 +8,8 @@ const t = await e2e('search');
 await t.login('admin');
 const id = await issueId(t, 'E2E search issue');
 const priv = await issueId(t, 'E2E private issue');
-const found = () => t.page.locator(`dt a[href$="/issues/${id}"]`).count();
+const found = () => t.page.locator('dt', { hasText: `#${id} ` }).count();
+const link = () => t.page.locator(`dt a[href$="/issues/${id}"]`).count();
 const descriptionShown = () => t.page.locator('dd span.description', { hasText: 'Vidsearch secret' }).count();
 
 await t.go(`/search?q=Vidsearch&issues=1`);
@@ -26,6 +27,7 @@ if (await found()) t.problems.push('reporter: found through the description');
 await t.shot('reporter-description-word', 'Reporter (no view_issue_description): a word of the description finds nothing');
 await t.go(`/projects/${P}/search?q=${encodeURIComponent('E2E search issue')}&issues=1`);
 if (!(await found())) t.problems.push('reporter: not found by its subject');
+if (await link()) t.problems.push('reporter: the result links to the page that refuses the issue');
 if (await descriptionShown()) t.problems.push('reporter: description shown in the result');
 await t.shot('reporter-subject', 'Reporter still finds the issue by its subject, without the description');
 const json = await api(t, 'reporter', `/search.json?q=Vidsearch&issues=1`);
@@ -45,7 +47,7 @@ await t.shot('scoped-tracker-grant', 'scoped (view_issue_description for the fir
 
 await t.login('outsider');
 await t.go(`/search?q=${encodeURIComponent('E2E private issue')}&issues=1`);
-if (await t.page.locator(`dt a[href$="/issues/${priv}"]`).count()) t.problems.push('outsider: private issue found');
+if (await t.page.locator('dt', { hasText: `#${priv} ` }).count()) t.problems.push('outsider: private issue found');
 await t.shot('outsider-private', 'A non-member does not find the issue of the private project');
 
 await t.done();

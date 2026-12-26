@@ -2,8 +2,7 @@
 
 require_relative '../test_helper'
 
-# The issue page, the issue lists and texts show no link that ends in a refusal
-# of this plugin.
+# No page of core shows a link that ends in a refusal of this plugin.
 class RefusedLinksTest < Redmine::IntegrationTest
   include RedmineViewIssueDescription::TestHelper
 
@@ -99,6 +98,71 @@ class RefusedLinksTest < Redmine::IntegrationTest
     Watcher.create!(watchable: @related, user: @dlopper)
     show
     assert_select link % @related.id, count: 4
+  end
+
+  def assert_link_only_to_openable(place, refused: @related, opened: @issue)
+    assert_response :success
+    assert_select place, text: /#{Regexp.escape(refused.subject)}/
+    assert_select "#{place} a[href^='/issues/#{refused.id}']", count: 0
+    assert_select "#{place} a[href^='/issues/#{opened.id}']", minimum: 1
+  end
+
+  test 'the search results link only to an issue the user may open' do
+    @related.update_column(:subject, 'Vidlink A & B <x>')
+    get '/search', params: { q: 'Vidlink', issues: 1 }
+    assert_link_only_to_openable('#search-results dt')
+    # One element: loose text would lose the spaces around the highlighted word.
+    assert_select '#search-results dt > span', text: "Bug ##{@related.id} (New): Vidlink A & B <x>"
+    assert_not_includes response.body, '&amp;amp;'
+
+    Watcher.create!(watchable: @related, user: @dlopper)
+    get '/search', params: { q: 'Vidlink', issues: 1 }
+    assert_select "#search-results dt a[href='/issues/#{@related.id}']"
+  end
+
+  test 'the activity links only to an issue the user may open' do
+    vid_grant(@role, :view_activities)
+    [@related, @issue].each { |i| Journal.create!(journalized: i, user_id: 1, notes: 'Vidlink note') }
+    get '/projects/ecookbook/activity', params: { show_issues: 1 }
+    assert_link_only_to_openable('#activity dt.issue')
+    assert_link_only_to_openable('#activity dt.issue-note')
+  end
+
+  def context_menu(*issues)
+    get '/issues/context_menu', params: { ids: issues.map(&:id), back_url: '/issues' }
+    assert_response :success
+  end
+
+  test 'the context menu disables Edit and Copy of an issue the user may not open' do
+    vid_grant(@role, :edit_issues, :copy_issues)
+    context_menu(@related)
+    %w[a.icon-edit a.icon-copy].each { |item| assert_select "#{item}.disabled[href='#']", count: 1 }
+    assert_select "a[href*='/issues/#{@related.id}/edit'], a[href$='/issues/#{@related.id}/copy']", count: 0
+
+    context_menu(@issue)
+    assert_select "a.icon-edit:not(.disabled)[href='/issues/#{@issue.id}/edit']", count: 1
+    assert_select "a.icon-copy:not(.disabled)[href='/projects/ecookbook/issues/#{@issue.id}/copy']", count: 1
+  end
+
+  test 'for several issues the context menu keeps bulk edit and disables a copy that is refused' do
+    vid_grant(@role, :edit_issues, :copy_issues)
+    Watcher.create!(watchable: @parent, user: @dlopper)
+    context_menu(@issue, @related)
+    assert_select 'a.icon-edit:not(.disabled)[href^="/issues/bulk_edit"]', count: 1
+    assert_select "a.icon-copy.disabled[href='#']", count: 1
+
+    context_menu(@issue, @parent)
+    assert_select 'a.icon-copy:not(.disabled)[href*="copy=1"]', count: 1
+  end
+
+  test 'Gantt and calendar link only to an issue the user may open' do
+    vid_grant(@role, :view_gantt, :view_calendar)
+    Issue.where(id: [@related.id, @issue.id]).update_all(start_date: Date.today, due_date: Date.today)
+    get '/projects/ecookbook/issues/gantt'
+    assert_link_only_to_openable('.gantt_subjects')
+    assert_link_only_to_openable('#gantt_area .tooltip')
+    get '/projects/ecookbook/issues/calendar'
+    assert_link_only_to_openable('ul.cal')
   end
 
   test 'the age links to the activity only with view_activities' do

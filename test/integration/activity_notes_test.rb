@@ -28,7 +28,8 @@ class ActivityNotesTest < Redmine::IntegrationTest
     get '/projects/ecookbook/activity', params: { show_issues: '1' }
     assert_response :success
 
-    assert_select 'dt.issue-note a', text: /Vidnotes hidden/
+    assert_select 'dt.issue-note', text: /Vidnotes hidden/
+    assert_select 'dt.issue-note a', text: /Vidnotes hidden/, count: 0
     assert_not_includes response.body, 'Vidnotes secret note'
     assert_select 'dd span.description', text: /Vidnotes assigned note/
   end

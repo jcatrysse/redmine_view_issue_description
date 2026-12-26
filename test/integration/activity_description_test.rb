@@ -29,7 +29,8 @@ class ActivityDescriptionTest < Redmine::IntegrationTest
     get '/projects/ecookbook/activity', params: { show_issues: '1' }
     assert_response :success
 
-    assert_select 'dt.issue a', text: /Vidactivity hidden/
+    assert_select 'dt.issue', text: /Vidactivity hidden/
+    assert_select 'dt.issue a', text: /Vidactivity hidden/, count: 0
     assert_select 'dd span.description', text: /Vidactivity secret/, count: 0
     assert_select 'dd span.description', text: /Vidactivity assigned description/
   end
@@ -48,7 +49,8 @@ class ActivityDescriptionTest < Redmine::IntegrationTest
     get '/activity', params: { show_issues: '1' }
     assert_response :success
 
-    assert_select 'dt.issue a', text: /Vidactivity hidden/
+    assert_select 'dt.issue', text: /Vidactivity hidden/
+    assert_select 'dt.issue a', text: /Vidactivity hidden/, count: 0
     assert_not_includes response.body, 'Vidactivity secret'
   end
 

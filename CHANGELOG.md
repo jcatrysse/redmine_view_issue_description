@@ -60,7 +60,9 @@
   links to the project activity without `view_activities`, and a subtask, parent
   or related issue the user may not open is shown without a link, as are
   Previous and Next on the issue page, the number and subject in the issue
-  lists, and `#123` and the issue macro in a text.
+  lists, the titles in the search results and the activity, and `#123` and the
+  issue macro in a text. In the context menu, Edit and Copy are disabled for
+  such an issue.
 * Add watchers modal: users checked on one page of candidates stay checked on
   another page.
 * Rails tests against a real database (`test/`) and browser scenarios
