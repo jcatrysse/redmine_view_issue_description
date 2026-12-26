@@ -13,6 +13,8 @@ class CorePatchChainTest < ActiveSupport::TestCase
     [Issue, :visible?, :visible_without_vid?],
     [Issue, :valid_watcher?, :valid_watcher_without_vid?],
     [Issue, :safe_attributes=, :safe_attributes_without_vid],
+    [Journal, :valid_watcher?, :valid_watcher_without_vid?],
+    [MailHandler, :add_watchers, :add_watchers_without_vid],
     [Issue.singleton_class, :visible_condition, :visible_condition_without_vid],
     [Query, :columns, :columns_without_ifv],
     [Query, :available_block_columns, :available_block_columns_without_ifv],

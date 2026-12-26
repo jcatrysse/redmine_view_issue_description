@@ -47,6 +47,7 @@ Rails.application.config.after_initialize do
   require_relative 'lib/redmine_view_issue_description/patches/issue_last_notes_patch'
   require_relative 'lib/redmine_view_issue_description/patches/issue_search_patch'
   require_relative 'lib/redmine_view_issue_description/patches/journal_patch'
+  require_relative 'lib/redmine_view_issue_description/patches/auto_watcher_patch'
   require_relative 'lib/redmine_view_issue_description/patches/issue_activity_patch'
   require_relative 'lib/redmine_view_issue_description/patches/mailer_patch'
   require_relative 'lib/redmine_view_issue_description/patches/issues_controller_patch'
