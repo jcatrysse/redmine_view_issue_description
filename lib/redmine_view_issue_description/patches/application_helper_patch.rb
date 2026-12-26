@@ -87,24 +87,32 @@ module RedmineViewIssueDescription
       end
     end
 
-    # The context menu of the issue lists: Edit and Copy are disabled, as core does
-    # without the permission, when their page refuses the issue.
+    # The context menu of the issue lists: what the plugin refuses for the issue is
+    # disabled, as core does without the permission. For one issue that is its form,
+    # its copy and every change; for several the copy and assigning them to the user.
     module ContextMenusHelperPatch
       def context_menu_link(name, url, options = {})
-        vid_refused_urls.include?(url) ? super(name, url, options.merge(disabled: true)) : super
+        vid_refused_change?(url) ? super(name, url, options.merge(disabled: true)) : super
       end
 
       private
 
-      def vid_refused_urls
+      def vid_refused_change?(url)
         @vid_refused_urls ||=
           if @issues.blank? || @issues.all? { |issue| vid_issue_openable?(issue) }
             []
           elsif @issue
-            [edit_issue_path(@issue), project_copy_issue_path(@project, @issue)]
+            [issue_path(@issue), edit_issue_path(@issue), project_copy_issue_path(@project, @issue)]
           else
-            [bulk_edit_issues_path(ids: @issue_ids, copy: '1')]
+            [bulk_edit_issues_path(ids: @issue_ids, copy: '1')] + vid_self_assignment_urls
           end
+        @vid_refused_urls.include?(@issue ? url.to_s.split('?').first : url)
+      end
+
+      def vid_self_assignment_urls
+        @assignables.to_a.select { |assignee| User.current.is_or_belongs_to?(assignee) }.map do |assignee|
+          bulk_update_issues_path(ids: @issue_ids, issue: { assigned_to_id: assignee }, back_url: @back)
+        end
       end
     end
   end

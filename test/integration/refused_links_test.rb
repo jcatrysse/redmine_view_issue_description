@@ -155,6 +155,55 @@ class RefusedLinksTest < Redmine::IntegrationTest
     assert_select 'a.icon-copy:not(.disabled)[href*="copy=1"]', count: 1
   end
 
+  # The changes the menu offers: those of core for one issue go to its page.
+  def offered_changes
+    css_select('a[data-method="patch"]:not(.disabled)').pluck('href')
+  end
+
+  def offered_assignees
+    offered_changes.filter_map { |href| Rack::Utils.parse_nested_query(URI(href).query).dig('issue', 'assigned_to_id') }.uniq
+  end
+
+  test 'the context menu offers no change of an issue whose page refuses it' do
+    vid_grant(@role, :edit_issues)
+    context_menu(@related)
+    assert_empty offered_changes
+    assert_select 'a.submenu', text: 'Priority'
+    patch "/issues/#{@related.id}", params: { issue: { priority_id: 6 } }
+    assert_response :forbidden
+
+    context_menu(@issue)
+    assert_operator offered_changes.size, :>, 5
+    offered_changes.each do |href|
+      patch href
+      assert_response :redirect, href
+    end
+  end
+
+  test 'for several issues the context menu does not offer to assign them to the user or their group' do
+    vid_grant(@role, :edit_issues)
+    group = Group.generate!(name: 'Vidlink group')
+    group.users << @dlopper
+    Member.create!(project_id: 1, principal: group, roles: [@role])
+    own = [@dlopper.id, group.id].map(&:to_s)
+    openable = Issue.generate!(project_id: 1, tracker_id: 1, assigned_to: @dlopper)
+    with_settings issue_group_assignment: '1' do
+      context_menu(@issue, openable)
+      assert_equal own, own & offered_assignees
+
+      context_menu(@issue, @related)
+      assert_includes offered_assignees, '2'
+      assert_empty own & offered_assignees
+      assert_select 'a.disabled', text: '<< me >>', count: 1
+      own.each do |id|
+        patch '/issues/bulk_update', params: { ids: [@issue.id, @related.id], issue: { assigned_to_id: id } }
+        assert_response :forbidden
+      end
+      patch '/issues/bulk_update', params: { ids: [@issue.id, @related.id], issue: { assigned_to_id: '2' } }
+      assert_response :redirect
+    end
+  end
+
   test 'Gantt and calendar link only to an issue the user may open' do
     vid_grant(@role, :view_gantt, :view_calendar)
     Issue.where(id: [@related.id, @issue.id]).update_all(start_date: Date.today, due_date: Date.today)
