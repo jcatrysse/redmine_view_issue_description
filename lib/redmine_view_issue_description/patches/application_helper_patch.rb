@@ -78,6 +78,17 @@ module RedmineViewIssueDescription
       end
     end
 
+    # A changed description, in an issue mail or the changes feed: no link to its diff.
+    module IssuesHelperPatch
+      def show_detail(detail, no_html = false, options = {})
+        return super if no_html || detail.property != 'attr' || detail.prop_key != 'description' ||
+                        vid_issue_openable?(detail.journal.journalized)
+
+        before, after = l(:text_journal_changed_no_detail, label: '|').split('|', 2)
+        safe_join([before, content_tag('strong', l(:field_description)), after])
+      end
+    end
+
     # The issue lists: core links the number and the subject to the issue.
     module QueriesHelperPatch
       def column_value(column, item, value)
@@ -141,6 +152,7 @@ module RedmineViewIssueDescription
 end
 
 ApplicationHelper.prepend(RedmineViewIssueDescription::Patches::ApplicationHelperPatch)
+IssuesHelper.prepend(RedmineViewIssueDescription::Patches::IssuesHelperPatch)
 QueriesHelper.prepend(RedmineViewIssueDescription::Patches::QueriesHelperPatch)
 ContextMenusHelper.prepend(RedmineViewIssueDescription::Patches::ContextMenusHelperPatch)
 WatchersHelper.prepend(RedmineViewIssueDescription::Patches::WatchersHelperPatch)

@@ -65,6 +65,10 @@
   disabled for such an issue; with several issues, Copy, a tracker that would
   open one, and assigning them to the user or a group of theirs. Watch is
   disabled where the plugin refuses it.
+* The same in the issue mails (HTML and plain text) and the Atom feeds: the
+  number and subject stay, without a link to an issue or to the diff of a
+  description the recipient may not open. The id of a feed entry is unchanged,
+  so feed readers do not show it again.
 * Do not add a watcher who may not open the issue: Redmine's automatic watch of
   the writer of a change or a reply by mail follows the same rule as Watch.
 * Add watchers modal: users checked on one page of candidates stay checked on

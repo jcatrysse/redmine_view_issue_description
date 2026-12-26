@@ -59,6 +59,24 @@ if defined?(HelpdeskTicket)
       assert_select "#activity dt a[href^='/issues/#{@issue.id}']", count: 2
     end
 
+    test 'the activity feed has no link and no text of a ticket and a reply that are refused' do
+      vid_grant(@role, :view_activities)
+      @issue.update_column(:description, 'Vidfeed question')
+      Journal.where(journalized_id: @issue.id).update_all(notes: 'Vidfeed reply')
+      log_user('dlopper', 'foo')
+      get '/projects/ecookbook/activity.atom', params: { show_helpdesk_tickets: 1 }
+      assert_response :success
+      assert_select 'entry title', text: /##{@issue.id}/, count: 2
+      assert_select "entry link[href*='/issues/#{@issue.id}']", 0
+      assert_not_includes response.body, 'Vidfeed'
+
+      vid_grant(@role, :view_issue_description)
+      get '/projects/ecookbook/activity.atom', params: { show_helpdesk_tickets: 1 }
+      assert_select "entry link[href*='/issues/#{@issue.id}']", 2
+      assert_includes response.body, 'Vidfeed question'
+      assert_includes response.body, 'Vidfeed reply'
+    end
+
     test 'no stored email without detail access' do
       log_user('dlopper', 'foo')
 
