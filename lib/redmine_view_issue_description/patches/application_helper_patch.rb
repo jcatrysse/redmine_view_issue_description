@@ -89,7 +89,7 @@ module RedmineViewIssueDescription
 
     # The context menu of the issue lists: what the plugin refuses for the issue is
     # disabled, as core does without the permission. For one issue that is its form,
-    # its copy and every change; for several the copy and assigning them to the user.
+    # its copy and every change; for several the copy and every change that would open it.
     module ContextMenusHelperPatch
       def context_menu_link(name, url, options = {})
         vid_refused_change?(url) ? super(name, url, options.merge(disabled: true)) : super
@@ -104,7 +104,7 @@ module RedmineViewIssueDescription
           elsif @issue
             [issue_path(@issue), edit_issue_path(@issue), project_copy_issue_path(@project, @issue)]
           else
-            [bulk_edit_issues_path(ids: @issue_ids, copy: '1')] + vid_self_assignment_urls
+            [bulk_edit_issues_path(ids: @issue_ids, copy: '1')] + vid_self_assignment_urls + vid_opening_tracker_urls
           end
         @vid_refused_urls.include?(@issue ? url.to_s.split('?').first : url)
       end
@@ -114,6 +114,28 @@ module RedmineViewIssueDescription
           bulk_update_issues_path(ids: @issue_ids, issue: { assigned_to_id: assignee }, back_url: @back)
         end
       end
+
+      # As IssuesController#vid_authorize_opening_change, on records that are not saved
+      def vid_opening_tracker_urls
+        closed = Issue.where(id: @issues.reject { |issue| vid_issue_openable?(issue) }).preload(:project, :tracker).to_a
+        opening = @trackers.to_a.select do |tracker|
+          closed.any? do |issue|
+            issue.tracker = tracker
+            vid_issue_openable?(issue)
+          end
+        end
+        opening.map { |tracker| bulk_update_issues_path(ids: @issue_ids, issue: { tracker_id: tracker }, back_url: @back) }
+      end
+    end
+
+    # Watch in the context menu is disabled when WatchersController refuses it
+    module WatchersHelperPatch
+      def watcher_link(objects, user)
+        issues = controller_path.start_with?('context_menus') ? Array.wrap(objects).grep(Issue) : []
+        return super if issues.all? { |issue| vid_issue_openable?(issue) } || Watcher.any_watched?(issues, user)
+
+        context_menu_link sprite_icon('watch', l(:button_watch)), '#', class: 'icon icon-fav-off', disabled: true
+      end
     end
   end
 end
@@ -121,3 +143,4 @@ end
 ApplicationHelper.prepend(RedmineViewIssueDescription::Patches::ApplicationHelperPatch)
 QueriesHelper.prepend(RedmineViewIssueDescription::Patches::QueriesHelperPatch)
 ContextMenusHelper.prepend(RedmineViewIssueDescription::Patches::ContextMenusHelperPatch)
+WatchersHelper.prepend(RedmineViewIssueDescription::Patches::WatchersHelperPatch)

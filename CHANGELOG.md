@@ -62,8 +62,9 @@
   Previous and Next on the issue page, the number and subject in the issue
   lists, the titles in the search results and the activity, and `#123` and the
   issue macro in a text. In the context menu, Edit, Copy and every change are
-  disabled for such an issue; with several issues, Copy and assigning them to
-  the user or a group of theirs.
+  disabled for such an issue; with several issues, Copy, a tracker that would
+  open one, and assigning them to the user or a group of theirs. Watch is
+  disabled where the plugin refuses it.
 * Do not add a watcher who may not open the issue: Redmine's automatic watch of
   the writer of a change or a reply by mail follows the same rule as Watch.
 * Add watchers modal: users checked on one page of candidates stay checked on

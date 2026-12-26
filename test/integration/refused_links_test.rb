@@ -204,6 +204,50 @@ class RefusedLinksTest < Redmine::IntegrationTest
     end
   end
 
+  test 'for several issues every change the context menu offers succeeds' do
+    vid_grant(@role, :edit_issues, :view_issue_description)
+    @role.permissions_tracker_ids = { 'view_issue_description' => ['2'] }
+    @role.permissions_all_trackers = { 'view_issue_description' => '0' }
+    @role.save!
+    Version.create!(project_id: 1, name: 'Vidlink version')
+    openable = issue('openable', tracker_id: 2)
+    ids = [openable.id, @related.id]
+
+    context_menu(openable, @related)
+    offered = offered_changes
+    trackers = css_select('a[data-method="patch"][href*="tracker_id"]:not(.disabled)').map(&:text)
+    assert_equal ['Bug', 'Support request'], trackers
+    assert_select 'a.disabled', text: 'Feature request', count: 1
+    patch '/issues/bulk_update', params: { ids: ids, issue: { tracker_id: 2 } }
+    assert_response :forbidden
+
+    assert_operator offered.size, :>, 10
+    offered.each do |href|
+      patch href
+      assert_response :redirect, href
+      assert_nil flash[:error], href
+      assert_not @related.reload.detail_access_granted?(User.find(@dlopper.id)), href
+      openable.reload.update_columns(tracker_id: 2, assigned_to_id: nil)
+    end
+  end
+
+  test 'the context menu offers to watch only when that is allowed' do
+    openable = Issue.generate!(project_id: 1, tracker_id: 1, assigned_to: @dlopper)
+    [[@related], [openable, @related]].each do |issues|
+      context_menu(*issues)
+      assert_select 'a.disabled[href="#"]', text: 'Watch', count: 1
+      assert_select 'a[href*="/watchers/watch"]', count: 0
+    end
+    post '/watchers/watch', params: { object_type: 'issue', object_id: @related.id }, xhr: true
+    assert_response :forbidden
+
+    context_menu(@issue, @related)
+    assert_select 'a[data-method="delete"][href*="/watchers/watch"]', text: 'Unwatch', count: 1
+    context_menu(openable)
+    post css_select('a[data-method="post"][href*="/watchers/watch"]').first['href'], xhr: true
+    assert_response :success
+  end
+
   test 'Gantt and calendar link only to an issue the user may open' do
     vid_grant(@role, :view_gantt, :view_calendar)
     Issue.where(id: [@related.id, @issue.id]).update_all(start_date: Date.today, due_date: Date.today)
