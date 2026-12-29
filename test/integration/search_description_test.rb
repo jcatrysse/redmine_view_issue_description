@@ -100,39 +100,43 @@ class SearchDescriptionTest < Redmine::IntegrationTest
     assert_equal 'Vidsecret word in the description', @hidden.reload.description
   end
 
-  # Counts the second search pass (core's search again, without the description).
-  module SecondPassCounter
-    def vid_without_description
-      Thread.current[:vid_second_passes] = Thread.current[:vid_second_passes].to_i + 1
-      super
-    end
-  end
-  Issue.singleton_class.prepend(SecondPassCounter)
-
-  def second_passes
-    Thread.current[:vid_second_passes] = 0
-    yield
-    Thread.current[:vid_second_passes]
+  # How often core searches the issues for the words: once, whatever the user may open.
+  def issue_searches(&)
+    count = 0
+    counter = ->(*, payload) { count += 1 if payload[:sql].match?(/SELECT DISTINCT.*subject I?LIKE/im) }
+    ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+    count
   end
 
-  test 'one search pass when every result project shows the user every description' do
+  test 'one search when every result project shows the user every description' do
     vid_grant(@role, :view_issue_description)
     @role.update!(issues_visibility: 'all')
 
-    assert_equal 0, second_passes { search_json('Vidsecret') }
-    assert_includes search_json('Vidsecret').map { |r| r['id'] }, @hidden.id
+    assert_equal 1, issue_searches { search_json('Vidsecret') }
+    assert_includes search_json('Vidsecret').pluck('id'), @hidden.id
   end
 
-  test 'without the grant the second pass still runs' do
-    assert_equal 1, second_passes { search_json('Vidsecret') }
+  test 'one search without the grant, which finds the assigned issue only' do
+    ids = nil
+    assert_equal 1, issue_searches { ids = search_json('Vidsecret').pluck('id') }
+    assert_equal [@assigned.id], ids
   end
 
-  test 'a grant limited to own or default visibility still runs the second pass' do
+  test 'a grant limited to default visibility does not find a private issue by its description' do
     vid_grant(@role, :view_issue_description) # Developer: issues_visibility 'default'
-    assert_equal 1, second_passes { search_json('Vidsecret') }
+    assert_includes search_json('Vidsecret').pluck('id'), @hidden.id
+
+    # Visible through another role, which does not open it: the private issue stays closed.
+    seeing = Role.generate!(permissions: [:view_issues], issues_visibility: 'all')
+    Member.find_by!(user_id: @dlopper.id, project_id: @hidden.project_id).roles << seeing
+    @hidden.update_columns(is_private: true)
+    ids = nil
+    assert_equal 1, issue_searches { ids = search_json('Vidsecret').pluck('id') }
+    assert_equal [@assigned.id], ids
+    assert_includes search_json('Vidsubject').pluck('id'), @hidden.id
   end
 
-  test 'a tracker-scoped grant still runs the second pass and still filters' do
+  test 'a tracker-scoped grant still filters' do
     vid_grant(@role, :view_issue_description)
     @role.permissions_all_trackers = @role.permissions_all_trackers.merge('view_issue_description' => '0')
     @role.permissions_tracker_ids = @role.permissions_tracker_ids.merge('view_issue_description' => ['2'])

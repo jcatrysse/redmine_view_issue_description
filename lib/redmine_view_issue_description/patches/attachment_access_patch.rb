@@ -33,23 +33,34 @@ module RedmineViewIssueDescription
     # redmine_xapian makes attachments searchable (core does not) and links each
     # result to its file: leave out the files of an issue the user may not open.
     module AttachmentSearchPatch
-      # What to load per container type to reach the issue without a query per file.
-      ISSUE_PATHS = {
-        'Issue' => :container,
-        'HelpdeskTicket' => { container: :issue },
-        'JournalMessage' => { container: { journal: :issue } }
-      }.freeze
-
       def search_result_ranks_and_ids(tokens, user = User.current, projects = nil, options = {})
         ranks_and_ids = super
         return ranks_and_ids if ranks_and_ids.empty? || user.admin?
 
-        attachments = ISSUE_PATHS.flat_map do |type, path|
-          where(id: ranks_and_ids.map(&:last), container_type: type).preload(path).to_a
+        closed = vid_closed_ids(ranks_and_ids.map(&:last), user).to_set
+        ranks_and_ids.reject { |_, id| closed.include?(id) }
+      end
+
+      private
+
+      # Which of these attachments hang on an issue, a ticket or a reply that the user
+      # may not open. Decided in the database: a search can find thousands.
+      def vid_closed_ids(ids, user)
+        issue_ids = { 'Issue' => 'container_id' }
+        if defined?(HelpdeskTicket) && defined?(JournalMessage)
+          issue_ids['HelpdeskTicket'] =
+            "(SELECT issue_id FROM #{HelpdeskTicket.table_name} WHERE id = #{table_name}.container_id)"
+          issue_ids['JournalMessage'] =
+            "(SELECT journalized_id FROM #{Journal.table_name} WHERE id = " \
+              "(SELECT journal_id FROM #{JournalMessage.table_name} WHERE id = #{table_name}.container_id))"
         end
-        issues = attachments.to_h { |attachment| [attachment.id, attachment.container&.vid_attachments_issue] }
-        openable = Issue.vid_openable_ids(issues.values.compact.uniq, user).to_set
-        ranks_and_ids.reject { |_, id| issues.key?(id) && !openable.include?(issues[id]&.id) }
+        issue_id = issue_ids.map { |type, id| "WHEN '#{type}' THEN #{id}" }.join(' ')
+
+        where("#{table_name}.id IN (?)", ids)
+          .where(container_type: %w[Issue HelpdeskTicket JournalMessage])
+          .joins("LEFT JOIN #{Issue.table_name} ON #{Issue.table_name}.id = CASE container_type #{issue_id} END")
+          .joins("LEFT JOIN #{Project.table_name} ON #{Project.table_name}.id = #{Issue.table_name}.project_id")
+          .where("(#{Issue.vid_openable_condition(user)}) IS NOT TRUE").pluck(:id)
       end
     end
   end

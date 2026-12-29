@@ -40,7 +40,7 @@ module RedmineViewIssueDescription
       def vid_hide_unopenable_notes(journals, user)
         return journals if user.admin? || journals.empty?
 
-        openable = Issue.vid_openable_ids(journals.map(&:issue).compact.uniq, user)
+        openable = Issue.vid_openable_ids(journals.map(&:issue).compact.uniq, user).to_set
         journals.each { |journal| journal.vid_hide_notes! unless openable.include?(journal.journalized_id) }
         journals
       end

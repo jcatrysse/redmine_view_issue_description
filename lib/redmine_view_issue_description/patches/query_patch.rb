@@ -53,6 +53,11 @@ module RedmineViewIssueDescription
         end
 
         def description_column_visible_cross_project?(user)
+          if defined?(ActiveRecord::Base) && user.is_a?(ActiveRecord::Base)
+            granted = RedmineViewIssueDescription::WatchedClauseCache.member_roles(user, :view_issue_description)
+            return user.project_ids.any? && user.project_ids.all? { |id| granted.key?(id) }
+          end
+
           memberships = user.respond_to?(:memberships) ? Array(user.memberships) : []
           return false if memberships.empty?
 

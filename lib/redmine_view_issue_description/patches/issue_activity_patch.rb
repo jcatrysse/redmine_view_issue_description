@@ -13,7 +13,7 @@ module RedmineViewIssueDescription
         # With :last_by_project these are dates per project, not issues
         return events if user.admin? || events.empty? || options[:last_by_project]
 
-        openable = vid_openable_ids(events, user)
+        openable = vid_openable_ids(events, user).to_set
         events.each { |issue| issue.vid_hide_description! unless openable.include?(issue.id) }
         events
       end

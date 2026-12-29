@@ -9,14 +9,49 @@ module RedmineViewIssueDescription
         def tracker_permission_granted?(user, permission, project_roles = nil)
           return false unless user
           return true if user.admin?
-          return false unless user.allowed_to?(permission, project)
 
-          roles = project_roles || user.roles_for_project(project)
-
+          roles = vid_roles_allowing(user, permission, project_roles)
           return true if roles.any? { |role| role.permissions_all_trackers?(permission) }
-          return false unless tracker
 
-          roles.any? { |role| role.permissions_tracker_ids?(permission, tracker.id) }
+          roles.any? { |role| vid_tracker_allowed?(role, permission) }
+        end
+
+        # By id: the tracker itself is only needed when it is not in the database.
+        def vid_tracker_allowed?(role, permission)
+          id = respond_to?(:tracker_id) ? tracker_id : tracker&.id
+          !id.nil? && role.permissions_tracker_ids?(permission, id)
+        end
+
+        # The roles of the user in the project (given, or read from the memberships
+        # loaded once per request), none when user.allowed_to?(permission, project) is false.
+        def vid_roles_allowing(user, permission, project_roles = nil)
+          if project_roles || !defined?(RedmineViewIssueDescription::WatchedClauseCache)
+            return vid_allowed_roles(user, permission, project, project_roles || user.roles_for_project(project))
+          end
+
+          granted = RedmineViewIssueDescription::WatchedClauseCache.roles_by_project(user, permission) if project
+          return granted.fetch(project.id, []) if granted
+
+          membership = self.class.vid_membership(user, project)
+          roles = membership ? membership.roles.to_a : user.roles_for_project(project)
+          vid_allowed_roles(user, permission, membership ? membership.project : project, roles)
+        end
+
+        def vid_allowed_roles(user, permission, project, roles)
+          self.class.vid_allowed_in_membership?(user, permission, project, roles) ? roles : []
+        end
+
+        # In a request that only reads, the watched issues and the groups of the user
+        # are read once instead of per issue. An unsaved issue has them in memory.
+        def vid_reading?(user)
+          defined?(RedmineViewIssueDescription::WatchedClauseCache) &&
+            RedmineViewIssueDescription::WatchedClauseCache.reading_for?(user) && persisted?
+        end
+
+        def vid_assigned_to?(user)
+          return !assigned_to.nil? && user.is_or_belongs_to?(assigned_to) unless vid_reading?(user)
+
+          !assigned_to_id.nil? && (assigned_to_id == user.id || user.group_ids.include?(assigned_to_id))
         end
 
         def role_allows_issue_visibility?(role, user)
@@ -28,7 +63,8 @@ module RedmineViewIssueDescription
           when 'default'
             !respond_to?(:is_private?) || !is_private?
           when 'own'
-            respond_to?(:author) && user.is_or_belongs_to?(author)
+            # author_id first: the author is only loaded for the user's own issues
+            respond_to?(:author) && (!respond_to?(:author_id) || author_id == user.id) && user.is_or_belongs_to?(author)
           else
             false
           end
@@ -37,24 +73,33 @@ module RedmineViewIssueDescription
         def description_access_granted?(user, project_roles = nil)
           return false unless user
           return true if user.admin?
-          return false unless user.allowed_to?(:view_issue_description, project)
+          return vid_description_granted?(user, project_roles) if project_roles || !vid_reading?(user)
 
-          roles = project_roles || user.roles_for_project(project)
+          # Nothing else of the issue counts, so a list asks once for all that are alike.
+          alike = [project_id, tracker_id, is_private, author_id == user.id]
+          RedmineViewIssueDescription::WatchedClauseCache.granting(user, alike) { vid_description_granted?(user) }
+        end
+
+        def vid_description_granted?(user, project_roles = nil)
+          roles = vid_roles_allowing(user, :view_issue_description, project_roles)
 
           # Each role must independently satisfy BOTH tracker access AND issue visibility.
           # This prevents cross-role escalation (tracker from role A + visibility from role B).
           roles.any? do |role|
             tracker_accessible = role.permissions_all_trackers?(:view_issue_description) ||
-                                  (tracker && role.permissions_tracker_ids?(:view_issue_description, tracker.id))
+                                  vid_tracker_allowed?(role, :view_issue_description)
             next false unless tracker_accessible
 
             role_allows_issue_visibility?(role, user)
           end
         end
 
-        def watcher_access_granted?(user, project_roles = nil)
+        def watcher_access_granted?(user)
           return false unless user && user.logged?
-          return false unless tracker_permission_granted?(user, :view_watched_issues, project_roles)
+          # The set first: few of the issues in a list are watched
+          return false if vid_reading?(user) && !RedmineViewIssueDescription::WatchedClauseCache.watched_issue_ids(user).include?(id)
+          return false unless tracker_permission_granted?(user, :view_watched_issues)
+          return true if vid_reading?(user)
 
           # Direct watcher check
           return true if respond_to?(:watched_by?) && watched_by?(user)
@@ -76,7 +121,7 @@ module RedmineViewIssueDescription
           return true if user.admin?
 
           description_access_granted?(user) ||
-            (!assigned_to.nil? && user.is_or_belongs_to?(assigned_to)) ||
+            vid_assigned_to?(user) ||
             watcher_access_granted?(user)
         end
 
@@ -164,10 +209,8 @@ module RedmineViewIssueDescription
           user = usr || User.current
           return true if user&.admin?
 
-          project_roles = user&.roles_for_project(self.project)
-          return true if watcher_access_granted?(user, project_roles)
-
-          visible_without_vid?(user)
+          # Core first: asking for the watchers costs a query per issue.
+          visible_without_vid?(user) || watcher_access_granted?(user)
         end
       end
 
@@ -177,10 +220,35 @@ module RedmineViewIssueDescription
         def vid_openable_ids(issues, user)
           return issues.map(&:id) if user.admin?
 
-          ActiveRecord::Associations::Preloader.new(
-            records: issues, associations: [:project, :tracker, :assigned_to, :watcher_users]
-          ).call
+          associations = [:project, :tracker]
+          associations += [:assigned_to, :watcher_users] unless RedmineViewIssueDescription::WatchedClauseCache.reading_for?(user)
+          ActiveRecord::Associations::Preloader.new(records: issues, associations: associations).call
           issues.select { |issue| issue.detail_access_granted?(user) }.map(&:id)
+        end
+
+        # Issue#detail_access_granted? as a SQL condition, on issues joined with their project,
+        # for issues that are not loaded, such as all results of a search.
+        def vid_openable_condition(user)
+          return '1=1' if user.admin?
+
+          described = Project.allowed_to_condition(user, :view_issue_description) do |role, _|
+            visibility =
+              case role.issues_visibility.to_s
+              when 'all', '' then '1=1'
+              when 'default' then "#{table_name}.is_private = #{connection.quoted_false}"
+              when 'own' then "#{table_name}.author_id = #{user.id.to_i}"
+              else '1=0'
+              end
+            "#{visibility} AND #{vid_tracker_condition(role, :view_issue_description)}"
+          end
+          conditions = [described, "#{table_name}.assigned_to_id IN (#{[user.id.to_i, *user.group_ids].join(',')})"]
+          if user.logged?
+            watching = Project.allowed_to_condition(user, :view_watched_issues) do |role, _|
+              vid_tracker_condition(role, :view_watched_issues)
+            end
+            conditions << "(#{watching} AND #{vid_watched_sql(user)})" unless watching == '1=0'
+          end
+          "(#{conditions.join(' OR ')})"
         end
 
         def visible_condition_with_vid(user, options = {})
@@ -199,31 +267,62 @@ module RedmineViewIssueDescription
             end
           return base_condition if watched_clauses.empty?
 
-          user_id = user.id.to_i
-
-          # Include both direct user watches and watches via group membership
-          watched_sql = <<~SQL.gsub(/\s+/, ' ').strip
-            EXISTS (
-              SELECT 1 FROM watchers w
-              WHERE w.watchable_type = 'Issue'
-                AND w.watchable_id = #{Issue.table_name}.id
-                AND (
-                  w.user_id = #{user_id}
-                  OR EXISTS (
-                    SELECT 1 FROM groups_users gu
-                    WHERE gu.group_id = w.user_id
-                      AND gu.user_id = #{user_id}
-                  )
-                )
-            )
-          SQL
-
-          watched_part = "((#{watched_sql}) AND (#{watched_clauses.join(' OR ')}))"
+          watched_part = "((#{vid_watched_sql(user)}) AND (#{watched_clauses.join(' OR ')}))"
 
           "(#{base_condition}) OR (#{watched_part})"
         end
 
+        # user.membership(project), with its roles, its project and the enabled
+        # modules of that project loaded for all memberships of the user at once;
+        # nil when core has to look (WatchedClauseCache.membership).
+        def vid_membership(user, project)
+          return unless project && defined?(ActiveRecord::Base) && user.is_a?(ActiveRecord::Base) && user.logged?
+
+          RedmineViewIssueDescription::WatchedClauseCache.membership(user, project)
+        end
+
+        # user.allowed_to?(permission, project) with the roles of the user in the
+        # project given (from a preloaded membership, see #vid_membership):
+        # core's User#membership queries the members table per project. Same rule as
+        # core: the project allows the permission (not archived, module enabled),
+        # admin, or one of the roles grants it (member roles only on private
+        # projects). An OAuth sign-in narrows the roles by its scope, so core decides
+        # that case, and the one of an issue without a project.
+        def vid_allowed_in_membership?(user, permission, project, roles)
+          return user.allowed_to?(permission, project) unless project && user.respond_to?(:authorized_by_oauth?) && !user.authorized_by_oauth?
+          return false unless project.allows_to?(permission)
+          return true if user.admin?
+
+          roles.any? { |role| (project.is_public? || role.member?) && role.allowed_to?(permission) }
+        end
+
         private
+
+        # Watched by the user, or by a group of the user. Not correlated with the issue:
+        # PostgreSQL would estimate a subquery per issue, and compile the query for it.
+        def vid_watched_sql(user)
+          user_id = user.id.to_i
+          <<~SQL.gsub(/\s+/, ' ').strip
+            #{Issue.table_name}.id IN (
+              SELECT w.watchable_id FROM watchers w
+              WHERE w.watchable_type = 'Issue'
+                AND (
+                  w.user_id = #{user_id}
+                  OR w.user_id IN (
+                    SELECT gu.group_id FROM groups_users gu
+                    WHERE gu.user_id = #{user_id}
+                  )
+                )
+            )
+          SQL
+        end
+
+        def vid_tracker_condition(role, permission)
+          return '1=1' if role.permissions_all_trackers?(permission)
+
+          tracker_ids = role.permissions_tracker_ids(permission)
+          tracker_ids.any? ? "#{table_name}.tracker_id IN (#{tracker_ids.map(&:to_i).join(',')})" : '1=0'
+        end
 
         # The per-project part of the watched condition: one clause per membership
         # whose roles grant view_watched_issues (all trackers, or the listed ones).
@@ -233,59 +332,37 @@ module RedmineViewIssueDescription
           tracker_ids = Tracker.respond_to?(:pluck) ? Tracker.pluck(:id) : Tracker.all.map(&:id)
           watched_clauses = []
 
-          # Load the user's own memberships with their roles, projects and enabled
-          # modules in one query each: user.allowed_to? below then reads them from
-          # memory instead of querying per membership.
-          if defined?(ActiveRecord::Base) && user.is_a?(ActiveRecord::Base) && user.class.reflect_on_association(:memberships)
-            ActiveRecord::Associations::Preloader.new(
-              records: [user], associations: { memberships: [:roles, { project: :enabled_modules }] }
-            ).call
-          end
-          memberships = user.respond_to?(:memberships) ? Array(user.memberships) : []
-          memberships.each do |membership|
-            project = membership.respond_to?(:project) ? membership.project : nil
-            roles   = membership.respond_to?(:roles)   ? membership.roles   : []
-
-            next unless project
-
+          # Per project the user is a member of: their roles, when these grant the permission.
+          roles_by_project =
+            if defined?(ActiveRecord::Base) && user.is_a?(ActiveRecord::Base) && user.class.reflect_on_association(:memberships)
+              RedmineViewIssueDescription::WatchedClauseCache.member_roles(user, :view_watched_issues)
+            else
+              memberships = user.respond_to?(:memberships) ? Array(user.memberships) : []
+              memberships.select { |member| vid_allowed_in_membership?(user, :view_watched_issues, member.project, member.roles) }
+                         .to_h { |member| [member.project.id, member.roles] }
+            end
+          roles_by_project.each do |project_id, roles|
             # The caller's project restriction lives inside base_condition (core keeps it
             # in Project.allowed_to_condition's base_statement), and the watched part is
             # OR'ed outside of it. Re-apply the restriction here or project-scoped callers
             # such as the project activity tab would also see watched issues from every
             # other project the user is a member of.
-            next if scoped_project_ids && !scoped_project_ids.include?(project.id.to_i)
+            next if scoped_project_ids && !scoped_project_ids.include?(project_id)
 
             # view_watched_issues: only lets the user see issues they are actually watching
-            if vid_allowed_in_membership?(user, :view_watched_issues, project, roles)
-              project_id = project.id.to_i
-              if roles.any? { |role| role.permissions_all_trackers?(:view_watched_issues) }
-                watched_clauses << "#{Issue.table_name}.project_id = #{project_id}"
-              else
-                allowed = tracker_ids.select do |tid|
-                  roles.any? { |role| role.permissions_tracker_ids?(:view_watched_issues, tid) }
-                end
-                unless allowed.empty?
-                  watched_clauses << "(#{Issue.table_name}.project_id = #{project_id} AND #{Issue.table_name}.tracker_id IN (#{allowed.join(',')}))"
-                end
+            if roles.any? { |role| role.permissions_all_trackers?(:view_watched_issues) }
+              watched_clauses << "#{Issue.table_name}.project_id = #{project_id}"
+            else
+              allowed = tracker_ids.select do |tid|
+                roles.any? { |role| role.permissions_tracker_ids?(:view_watched_issues, tid) }
+              end
+              unless allowed.empty?
+                watched_clauses << "(#{Issue.table_name}.project_id = #{project_id} AND #{Issue.table_name}.tracker_id IN (#{allowed.join(',')}))"
               end
             end
           end
 
           watched_clauses.uniq
-        end
-
-        # user.allowed_to?(permission, project) for a project the user is a member
-        # of, read from the preloaded membership: core's User#membership queries
-        # the members table per project. Same rule as core: the project allows the
-        # permission (not archived, module enabled), admin, or a role of the
-        # membership grants it (member roles only on private projects). An OAuth
-        # sign-in narrows the roles by its scope, so core decides that case.
-        def vid_allowed_in_membership?(user, permission, project, roles)
-          return user.allowed_to?(permission, project) unless user.respond_to?(:authorized_by_oauth?) && !user.authorized_by_oauth?
-          return false unless project.allows_to?(permission)
-          return true if user.admin?
-
-          roles.any? { |role| (project.is_public? || role.member?) && role.allowed_to?(permission) }
         end
 
         # Project ids the caller restricted the query to, or nil when the caller is

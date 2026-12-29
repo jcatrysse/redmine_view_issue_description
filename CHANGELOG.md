@@ -77,6 +77,12 @@
   who is not an administrator.
 * Rails tests against a real database (`test/`) and browser scenarios
   (`test/e2e/`) next to the RSpec specs.
+* Fewer queries on the issue list, activity, My page, calendar, search and
+  context menu: Issue#visible? asks the watchers only when Redmine itself does
+  not show the issue, and the memberships of the user are loaded once per request.
+  In a GET request the watched issues and the rights per project are read once too.
+* Search decides in the database which descriptions and files count, in the search
+  Redmine does anyway: it no longer searches twice or loads every issue and file found.
 
 ### 0.2.2
 * Fixed cross-project leak in `Issue.visible_condition`: the watcher clause is

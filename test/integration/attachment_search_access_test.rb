@@ -49,6 +49,19 @@ if Attachment.respond_to?(:search_result_ranks_and_ids)
       assert_equal [@hidden.id, @assigned.id, @file.id], found('admin', 'admin')
     end
 
+    test 'the check loads none of the issues and files found' do
+      RedmineXapian::XapianSearchService.stubs(:search).returns([])
+      loaded = 0
+      counter = ->(*, payload) { loaded += payload[:record_count] if %w[Issue Attachment].include?(payload[:class_name]) }
+      ids = nil
+      ActiveSupport::Notifications.subscribed(counter, 'instantiation.active_record') do
+        ids = Attachment.search_result_ranks_and_ids(['zzfile'], @dlopper, nil, attachments: '1').map(&:last)
+      end
+
+      assert_equal [@assigned.id, @file.id], ids.sort
+      assert_equal 0, loaded
+    end
+
     if defined?(HelpdeskTicket)
       def attach_messages(issue)
         contact = Contact.create!(first_name: 'Jane', last_name: 'Customer', email: 'jane@example.net',

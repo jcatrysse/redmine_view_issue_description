@@ -52,13 +52,13 @@ module RedmineViewIssueDescription
       # issue the user may not open. Events of other plugins (a ticket or a reply of
       # the helpdesk) name their issue themselves or through their journal.
       def vid_event_openable?(event)
-        url = event.event_url
-        return true unless url.is_a?(Hash) && url[:controller] == 'issues' && url[:action] == 'show'
-
         issue = event if event.is_a?(Issue)
         issue ||= event.issue if event.respond_to?(:issue)
         issue ||= event.journal.issue if event.respond_to?(:journal) && event.journal
-        issue.nil? || vid_issue_openable?(issue)
+        return true if issue.nil? || vid_issue_openable?(issue)
+
+        url = event.event_url
+        !(url.is_a?(Hash) && url[:controller] == 'issues' && url[:action] == 'show')
       end
 
       # Issue#detail_access_granted?, without a query per issue in a list: the ids
@@ -70,12 +70,10 @@ module RedmineViewIssueDescription
 
         principal_ids = [user.id, *user.group_ids]
         return true if principal_ids.include?(issue.assigned_to_id)
-        return false unless issue.tracker_permission_granted?(user, :view_watched_issues)
 
         @vid_watched_issue_ids ||= {}
-        @vid_watched_issue_ids[user.id] ||=
-          Watcher.where(watchable_type: 'Issue', user_id: principal_ids).pluck(:watchable_id).to_set
-        @vid_watched_issue_ids[user.id].include?(issue.id)
+        @vid_watched_issue_ids[user.id] ||= RedmineViewIssueDescription::WatchedClauseCache.watched_issue_ids(user)
+        @vid_watched_issue_ids[user.id].include?(issue.id) && issue.tracker_permission_granted?(user, :view_watched_issues)
       end
     end
 

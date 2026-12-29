@@ -16,9 +16,11 @@ module RedmineViewIssueDescription
         return issues if user.admin? || issues.empty?
 
         # Load in one query each what the check reads, instead of once per issue.
-        vid_preload(issues, [:tracker])
+        vid_preload(issues, [:tracker, { project: :enabled_modules }])
         unsure = issues.reject { |issue| issue.description_access_granted?(user) }
-        vid_preload(unsure, [:assigned_to, :watcher_users]) if unsure.any?
+        if unsure.any? && !RedmineViewIssueDescription::WatchedClauseCache.reading_for?(user)
+          vid_preload(unsure, [:assigned_to, :watcher_users])
+        end
         unsure.each do |issue|
           next if issue.detail_access_granted?(user)
 
