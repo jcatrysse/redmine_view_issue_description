@@ -243,9 +243,7 @@ module RedmineViewIssueDescription
           end
           conditions = [described, "#{table_name}.assigned_to_id IN (#{[user.id.to_i, *user.group_ids].join(',')})"]
           if user.logged?
-            watching = Project.allowed_to_condition(user, :view_watched_issues) do |role, _|
-              vid_tracker_condition(role, :view_watched_issues)
-            end
+            watching = vid_watching_condition(user)
             conditions << "(#{watching} AND #{vid_watched_sql(user)})" unless watching == '1=0'
           end
           "(#{conditions.join(' OR ')})"
@@ -265,6 +263,7 @@ module RedmineViewIssueDescription
             else
               vid_watched_clauses(user, scoped_project_ids)
             end
+          watched_clauses += vid_non_member_watched_clauses(user, options)
           return base_condition if watched_clauses.empty?
 
           watched_part = "((#{vid_watched_sql(user)}) AND (#{watched_clauses.join(' OR ')}))"
@@ -322,6 +321,27 @@ module RedmineViewIssueDescription
 
           tracker_ids = role.permissions_tracker_ids(permission)
           tracker_ids.any? ? "#{table_name}.tracker_id IN (#{tracker_ids.map(&:to_i).join(',')})" : '1=0'
+        end
+
+        # The projects and trackers where a role of the user grants view_watched_issues.
+        def vid_watching_condition(user, options = {})
+          Project.allowed_to_condition(user, :view_watched_issues, options) do |role, _|
+            vid_tracker_condition(role, :view_watched_issues)
+          end
+        end
+
+        # The same for the public projects the user is no member of, through the role
+        # Non member or the roles a project gives to that group. The page of an issue
+        # also asks view_issues in the project, so a list does too. Not in the memo:
+        # core keeps what this reads on the user.
+        def vid_non_member_watched_clauses(user, options)
+          return [] unless defined?(ActiveRecord::Base) && user.is_a?(ActiveRecord::Base)
+
+          own = user.project_ids
+          roles = user.project_ids_by_role.reject { |_, ids| (ids - own).empty? }.keys << user.builtin_role
+          return [] if roles.none? { |role| role.allowed_to?(:view_watched_issues) }
+
+          ["(#{vid_watching_condition(user, options)} AND #{Project.allowed_to_condition(user, :view_issues, options)})"]
         end
 
         # The per-project part of the watched condition: one clause per membership

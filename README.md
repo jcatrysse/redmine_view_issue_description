@@ -49,6 +49,7 @@ bundle install
 
 1. Set the permissions for `view_issue_description`, `view_watched_issues`, `view_activities`, `view_activities_global` as needed for each role.
 2. To allow watcher-only access to issues, create a role that includes `view_watched_issues`, add the user (or their group) to the project with that role, and mark them as a watcher on the relevant issues.
+   * The role Non member can have the permission too: with `view_issues` it lets a watcher find and open the watched issues of public projects without being a member.
    * You can scope `view_watched_issues` and `view_issue_description` to specific trackers via the role form checkboxes.
    * Users with the `view_watched_issues` permission (including tracker-scoped) are available in the watchers selection list even if they lack other view permissions.
 3. API: https://site.url/issues/<issue_id_here>.json

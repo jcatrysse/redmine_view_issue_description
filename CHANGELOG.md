@@ -83,6 +83,10 @@
   In a GET request the watched issues and the rights per project are read once too.
 * Search decides in the database which descriptions and files count, in the search
   Redmine does anyway: it no longer searches twice or loads every issue and file found.
+* Issue lists, search and files also show the watched issues of a public project to
+  a watcher who is no member of it, when the role Non member (or the roles the project
+  gives to the group of non members) has `view_watched_issues` and `view_issues`: the
+  issues whose page this watcher may already open.
 
 ### 0.2.2
 * Fixed cross-project leak in `Issue.visible_condition`: the watcher clause is
