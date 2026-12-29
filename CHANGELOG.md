@@ -73,6 +73,8 @@
   the writer of a change or a reply by mail follows the same rule as Watch.
 * Add watchers modal: users checked on one page of candidates stay checked on
   another page.
+* The projects list with the last activity date no longer answers 500 to a user
+  who is not an administrator.
 * Rails tests against a real database (`test/`) and browser scenarios
   (`test/e2e/`) next to the RSpec specs.
 

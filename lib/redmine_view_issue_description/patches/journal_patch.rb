@@ -31,7 +31,8 @@ module RedmineViewIssueDescription
     # the user may not open the event stays and its notes are left out.
     module JournalActivityPatch
       def find_events(event_type, user, from, to, options)
-        vid_hide_unopenable_notes(super, user)
+        # With :last_by_project these are dates per project, not journals
+        options[:last_by_project] ? super : vid_hide_unopenable_notes(super, user)
       end
 
       # Hides the notes of the loaded journals (issue preloaded) whose issue the

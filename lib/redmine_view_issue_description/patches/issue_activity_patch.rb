@@ -10,7 +10,8 @@ module RedmineViewIssueDescription
     module IssueActivityPatch
       def find_events(event_type, user, from, to, options)
         events = super
-        return events if user.admin? || events.empty?
+        # With :last_by_project these are dates per project, not issues
+        return events if user.admin? || events.empty? || options[:last_by_project]
 
         openable = vid_openable_ids(events, user)
         events.each { |issue| issue.vid_hide_description! unless openable.include?(issue.id) }
