@@ -86,8 +86,9 @@ class IssueVisibleCostTest < ActiveSupport::TestCase
     [true, false].each do |watched_right|
       [nil, :user, :group].each do |watcher|
         [:public, :private].each do |kind|
-          # Without a membership the right to see watched issues has no role to come from.
-          watcher_grants = !watcher.nil? && watched_right && !visibility.nil?
+          # Without a membership the right to see watched issues has no role to come from,
+          # and without view_issues it gives nothing: the issue page refuses too.
+          watcher_grants = !watcher.nil? && watched_right && ![nil, 'no view_issues'].include?(visibility)
           expected = core[kind] || watcher_grants
 
           test "#{kind} issue, issues visibility #{visibility.inspect}, view_watched_issues #{watched_right}, " \
@@ -242,7 +243,7 @@ class IssueVisibleCostTest < ActiveSupport::TestCase
   end
 
   test 'a list in a GET costs the same queries for two issues as for twelve' do
-    join(@user, Role.generate!(permissions: [:view_watched_issues]))
+    join(@user, Role.generate!(permissions: [:view_issues, :view_watched_issues], issues_visibility: 'own'))
     group = Group.generate!
     group.users << @user
     issues = Array.new(12) do |index|
@@ -333,7 +334,7 @@ class IssueVisibleCostTest < ActiveSupport::TestCase
   test 'asking about another user in a GET reads only their rights in the project, and keeps nothing' do
     join(@user, Role.generate!(permissions: [:view_issues, :view_issue_description, :view_watched_issues]))
     3.times { join(@author, Role.generate!(permissions: [:view_issues]), create_project) }
-    watcher = Role.generate!(permissions: [:view_watched_issues])
+    watcher = Role.generate!(permissions: [:view_issues, :view_watched_issues], issues_visibility: 'own')
     join(@author, watcher)
     issue = create_issue(author: @user)
     Watcher.create!(watchable: issue, user: @author)
@@ -355,7 +356,8 @@ class IssueVisibleCostTest < ActiveSupport::TestCase
     watch(watched, :user)
     ids = [described.id, watched.id]
 
-    { [:view_issues, :view_issue_description] => ids, [:view_issues] => [], [:view_issues, :view_watched_issues] => [watched.id] }.each do |scope, open_ids|
+    { [:view_issues, :view_issue_description] => ids, [:view_issues] => [], [:view_watched_issues] => [],
+      [:view_issues, :view_watched_issues] => [watched.id] }.each do |scope, open_ids|
       user = User.find(@user.id)
       user.oauth_scope = scope
       reading(user) do
@@ -365,8 +367,23 @@ class IssueVisibleCostTest < ActiveSupport::TestCase
     end
   end
 
+  test 'asking for view_issues too costs no query of its own in a GET' do
+    join(@user, Role.generate!(permissions: [:view_issues, :view_watched_issues], issues_visibility: 'own'))
+    issue = create_issue
+    watch(issue, :user)
+    user = User.find(@user.id)
+
+    reading(user) do
+      projects = queries(/SELECT .projects.\..id. FROM .projects. WHERE/) do
+        assert_includes Issue.visible_condition(user), "project_id = #{@project.id}"
+        assert Issue.find(issue.id).visible?(user)
+      end
+      assert_equal 1, projects
+    end
+  end
+
   test 'outside a GET a removed watcher loses the issue at once' do
-    join(@user, Role.generate!(permissions: [:view_watched_issues]))
+    join(@user, Role.generate!(permissions: [:view_issues, :view_watched_issues], issues_visibility: 'own'))
     issue = create_issue
     watch(issue, :user)
     user = User.find(@user.id)

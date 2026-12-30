@@ -87,6 +87,21 @@ module RedmineViewIssueDescription
       answers.fetch(alike) { answers[alike] = yield }
     end
 
+    # Whether the user has view_issues in a project too, given their roles there when these
+    # grant view_watched_issues by roles_by_project: both permissions ask the same of the
+    # project, so the roles decide without another query.
+    def self.view_issues_too?(roles)
+      roles.any? { |role| role.allowed_to?(:view_issues) }
+    end
+
+    # The projects the user is a member of with both permissions, with their roles.
+    def self.member_watching_roles(user)
+      watching = member_roles(user, :view_watched_issues)
+      return watching.select { |_, roles| view_issues_too?(roles) } if roles_by_project(user, :view_watched_issues)
+
+      watching.slice(*member_roles(user, :view_issues).keys)
+    end
+
     def self.clear
       self.clauses = nil
       self.memberships = nil

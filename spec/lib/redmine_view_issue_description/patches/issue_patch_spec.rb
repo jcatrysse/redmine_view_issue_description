@@ -159,7 +159,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
     it 'grants access to a logged-in watcher with the permission' do
       user = User.new(
         project_roles: { project => [all_tracker_watch_role] },
-        permissions: { [:view_watched_issues, project] => true }
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user])
 
@@ -171,7 +171,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
       user = User.new(
         groups: [group],
         project_roles: { project => [all_tracker_watch_role] },
-        permissions: { [:view_watched_issues, project] => true }
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [group])
 
@@ -185,10 +185,17 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
       expect(issue.watcher_access_granted?(user)).to be(false)
     end
 
+    it 'denies access to a watcher without view_issues' do
+      user = User.new(project_roles: { project => [all_tracker_watch_role] }, permissions: { [:view_watched_issues, project] => true })
+      issue = Issue.new(project: project, tracker: tracker, watchers: [user])
+
+      expect(issue.watcher_access_granted?(user)).to be(false)
+    end
+
     it 'grants access when watcher permission is limited to the issue tracker' do
       role = Role.new(tracker_permissions: { view_watched_issues: [tracker.id] })
       user = User.new(
-        permissions: { [:view_watched_issues, project] => true },
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true },
         project_roles: { project => [role] }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user])
@@ -199,7 +206,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
     it 'denies access when watcher permission tracker does not match' do
       role = Role.new(tracker_permissions: { view_watched_issues: [other_tracker.id] })
       user = User.new(
-        permissions: { [:view_watched_issues, project] => true },
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true },
         project_roles: { project => [role] }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user])
@@ -219,7 +226,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
     it 'allows watchers with permission even when base visibility fails' do
       user = User.new(
         project_roles: { project => [all_tracker_watch_role] },
-        permissions: { [:view_watched_issues, project] => true }
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user], base_visible: false)
 
@@ -229,7 +236,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
     it 'allows watcher visibility when the permission is set for the tracker only' do
       role = Role.new(tracker_permissions: { view_watched_issues: [tracker.id] })
       user = User.new(
-        permissions: { [:view_watched_issues, project] => true },
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true },
         project_roles: { project => [role] }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user], base_visible: false)
@@ -241,7 +248,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
       role = Role.new(tracker_permissions: { view_watched_issues: [tracker.id], view_issue_description: [tracker.id] })
       user = User.new(
         permissions: {
-          [:view_watched_issues, project] => true,
+          [:view_issues, project] => true, [:view_watched_issues, project] => true,
           [:view_issue_description, project] => true
         },
         project_roles: { project => [role] }
@@ -254,7 +261,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
     it 'denies watcher visibility when the tracker is not permitted' do
       role = Role.new(tracker_permissions: { view_watched_issues: [other_tracker.id] })
       user = User.new(
-        permissions: { [:view_watched_issues, project] => true },
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true },
         project_roles: { project => [role] }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user], base_visible: false)
@@ -265,7 +272,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
     it 'allows watcher visibility without view_issue_description permission' do
       role = Role.new(tracker_permissions: { view_watched_issues: [tracker.id] })
       user = User.new(
-        permissions: { [:view_watched_issues, project] => true },
+        permissions: { [:view_issues, project] => true, [:view_watched_issues, project] => true },
         project_roles: { project => [role] }
       )
       issue = Issue.new(project: project, tracker: tracker, watchers: [user], base_visible: false)
@@ -285,7 +292,7 @@ RSpec.describe RedmineViewIssueDescription::Patches::IssuePatch::InstanceMethods
       user = User.new(
         permissions: {
           [:view_issue_description, project] => true,
-          [:view_watched_issues, project] => true
+          [:view_issues, project] => true, [:view_watched_issues, project] => true
         },
         project_roles: { project => [own_description_role, watcher_role] }
       )

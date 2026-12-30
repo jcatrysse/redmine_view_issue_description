@@ -82,7 +82,7 @@ RSpec.describe 'Issue.visible_condition patch' do
     stub_const('Member', Class.new do
       attr_reader :project, :roles, :allowed_permissions
 
-      def initialize(project:, roles:, allowed_permissions: [:view_watched_issues])
+      def initialize(project:, roles:, allowed_permissions: [:view_issues, :view_watched_issues])
         @project = project
         @roles = roles
         @allowed_permissions = allowed_permissions
@@ -159,6 +159,14 @@ RSpec.describe 'Issue.visible_condition patch' do
     expect(condition).to include('watchers w')
     expect(condition).to include('w.user_id = 11')
     expect(condition).to include('issues.project_id = 3')
+  end
+
+  it 'leaves out watched issues of projects without view_issues' do
+    Tracker.tracker_ids = [2]
+    role = Role.new(all_tracker_permissions: [:view_watched_issues])
+    membership = Member.new(project: double('Project', id: 3), roles: [role], allowed_permissions: [:view_watched_issues])
+
+    expect(Issue.visible_condition(User.new(id: 12, memberships: [membership]))).to eq('base_condition')
   end
 
   it 'limits watched issues to permitted trackers' do

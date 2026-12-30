@@ -87,6 +87,9 @@
   a watcher who is no member of it, when the role Non member (or the roles the project
   gives to the group of non members) has `view_watched_issues` and `view_issues`: the
   issues whose page this watcher may already open.
+* `view_watched_issues` shows watched issues only in the projects where the user has
+  `view_issues` too, for members as for Non member. Without it the issue page already
+  answered 403; the lists, search, files and issue mails now follow.
 
 ### 0.2.2
 * Fixed cross-project leak in `Issue.visible_condition`: the watcher clause is

@@ -73,7 +73,7 @@ module RedmineViewIssueDescription
 
         @vid_watched_issue_ids ||= {}
         @vid_watched_issue_ids[user.id] ||= RedmineViewIssueDescription::WatchedClauseCache.watched_issue_ids(user)
-        @vid_watched_issue_ids[user.id].include?(issue.id) && issue.tracker_permission_granted?(user, :view_watched_issues)
+        @vid_watched_issue_ids[user.id].include?(issue.id) && issue.vid_watching_granted?(user)
       end
     end
 
