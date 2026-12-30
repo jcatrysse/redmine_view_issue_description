@@ -2,34 +2,19 @@
 
 module RedmineViewIssueDescription
   module Patches
-    # The history of an issue links to the diff of a description change, and
-    # "Quote" on the issue quotes its description into a reply. Both give the
-    # description of an issue the user may not open (decision q3, 2026-10-07),
-    # so both are refused as the issue page is. The diff of another field and
-    # quoting a note stay as core has them.
+    # The history of an issue links to the diff of a change, and "Quote" puts the
+    # description or a note of the issue into a reply. Whoever may not open the
+    # issue sees none of that on its page, so all of it, and editing a note, is
+    # refused as the page is. Private notes stay as core has them.
     module JournalsControllerPatch
       private
 
-      # before_action on diff and new, after core's find_journal / find_issue and authorize.
-      def vid_authorize_description
-        issue, description =
-          if action_name == 'diff'
-            [@journal.issue, vid_description_detail?]
-          else
-            [@issue, params[:journal_id].blank?]
-          end
-        render_403 if description && issue && !issue.detail_access_granted?(User.current)
-      end
-
-      # Same detail as JournalsController#diff picks.
-      def vid_description_detail?
-        detail =
-          if params[:detail_id].present?
-            @journal.details.find_by_id(params[:detail_id])
-          else
-            @journal.details.detect { |d| d.property == 'attr' && d.prop_key == 'description' }
-          end
-        detail.present? && detail.property == 'attr' && detail.prop_key == 'description'
+      # before_action after core's find_journal / find_issue and authorize.
+      def vid_authorize_journal
+        # core does not check that a quoted note belongs to the issue
+        quoted = Journal.visible.find_by(id: params[:journal_id]) if action_name == 'new' && params[:journal_id]
+        issues = [@issue, (@journal || quoted)&.issue].compact
+        render_403 unless issues.all? { |issue| issue.detail_access_granted?(User.current) }
       end
     end
   end
@@ -37,5 +22,5 @@ end
 
 unless JournalsController.ancestors.include?(RedmineViewIssueDescription::Patches::JournalsControllerPatch)
   JournalsController.include(RedmineViewIssueDescription::Patches::JournalsControllerPatch)
-  JournalsController.before_action :vid_authorize_description, only: [:diff, :new]
+  JournalsController.before_action :vid_authorize_journal, only: [:diff, :new, :edit, :update]
 end

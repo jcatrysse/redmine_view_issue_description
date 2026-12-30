@@ -2,11 +2,10 @@
 
 require_relative '../test_helper'
 
-# Two more ways to the description of an issue the user may not open
-# (decision q3 of 2026-10-07): the diff of a description change in the
-# history (/journals/:id/diff) and quoting the issue in a reply
-# (POST /issues/:id/quoted, which quotes the description). Both are refused,
-# as the issue page is; other diffs and quoting a note stay as core has them.
+# More ways to what the page of an issue shows (decision q3 of 2026-10-07): the
+# diff of a change in the history (/journals/:id/diff), quoting the issue or one
+# of its notes in a reply (POST /issues/:id/quoted) and editing a note
+# (/journals/:id/edit). All are refused to a user who may not open the issue.
 class JournalDescriptionTest < Redmine::IntegrationTest
   include RedmineViewIssueDescription::TestHelper
 
@@ -25,6 +24,10 @@ class JournalDescriptionTest < Redmine::IntegrationTest
     @journal = @issue.journals.last
     @detail = @journal.details.detect { |d| d.prop_key == 'description' }
     log_user('dlopper', 'foo')
+  end
+
+  def quote_note(issue)
+    post "/issues/#{issue.id}/quoted", params: { journal_id: @journal.id }, xhr: true
   end
 
   test 'the description diff is refused to a user who may not open the issue' do
@@ -58,10 +61,61 @@ class JournalDescriptionTest < Redmine::IntegrationTest
     assert_not_includes response.body, 'Vidjournal'
   end
 
-  test 'quoting a note stays as core has it' do
-    post "/issues/#{@issue.id}/quoted", params: { journal_id: @journal.id }, xhr: true
+  test 'quoting a note is refused to a user who may not open the issue' do
+    quote_note(@issue)
+    assert_response :forbidden
+    assert_not_includes response.body, 'Vidjournal'
+  end
+
+  test 'quoting a note through another issue is refused as well' do
+    opened = Issue.generate!(project: @project, tracker: Tracker.find(1), author: User.find(1), assigned_to: @dlopper)
+
+    quote_note(opened)
+    assert_response :forbidden
+    assert_not_includes response.body, 'Vidjournal'
+  end
+
+  test 'who may open the issue quotes its notes, a private one only with view_private_notes' do
+    @issue.update_column(:assigned_to_id, @dlopper.id)
+    quote_note(@issue)
     assert_response :success
     assert_includes response.body, 'Vidjournal note'
+
+    @role.remove_permission!(:view_private_notes)
+    @journal.update_column(:private_notes, true)
+    quote_note(@issue)
+    assert_response :not_found
+  end
+
+  test 'the diff of another field is refused to a user who may not open the issue' do
+    field = IssueCustomField.generate!(field_format: 'text', is_for_all: true, tracker_ids: [1])
+    detail = @journal.details.create!(property: 'cf', prop_key: field.id.to_s, old_value: 'Vidjournal cf old', value: 'Vidjournal cf new')
+    get "/journals/#{@journal.id}/diff", params: { detail_id: detail.id }
+    assert_response :forbidden
+    assert_not_includes response.body, 'Vidjournal'
+
+    vid_grant(@role, :view_issue_description)
+    get "/journals/#{@journal.id}/diff", params: { detail_id: detail.id }
+    assert_response :success
+    assert_select 'span.diff_out', text: 'old'
+  end
+
+  test 'editing a note is refused to a user who may not open the issue' do
+    @role.add_permission!(:edit_issue_notes)
+    get "/journals/#{@journal.id}/edit", xhr: true
+    assert_response :forbidden
+    assert_not_includes response.body, 'Vidjournal'
+    put "/journals/#{@journal.id}", params: { journal: { notes: 'Changed' } }, xhr: true
+    assert_response :forbidden
+    assert_equal 'Vidjournal note', @journal.reload.notes
+
+    vid_grant(@role, :view_issue_description)
+    get "/journals/#{@journal.id}/edit", xhr: true
+    assert_response :success
+    assert_includes response.body, 'Vidjournal note'
+    put "/journals/#{@journal.id}", params: { journal: { notes: 'Changed' } }, xhr: true
+    assert_response :success
+    assert_equal 'Changed', @journal.reload.notes
   end
 
   test 'quoting the issue works with view_issue_description' do

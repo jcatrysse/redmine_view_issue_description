@@ -1,5 +1,5 @@
 // Function (q3, 2026-10-07): the description diff in the history, quoting the
-// issue (its description) and copying the issue (form filled with the
+// issue (its description) or a note, and copying the issue (form filled with the
 // description) are refused (403) to a user who may not open the issue.
 import { e2e } from '../../.codex/e2e/lib.mjs';
 import { P, api, issueId, showApi, pageFetch } from './_helpers.mjs';
@@ -34,6 +34,9 @@ await t.go(`/projects/${P}/issues`);
 const quote = await pageFetch(t, 'POST', `/issues/${id}/quoted`);
 t.check('reporter quote', { requests: ['403 fetch'] });
 if (quote !== 403) t.problems.push(`reporter quote: HTTP ${quote}, expected 403`);
+const quoteNote = await pageFetch(t, 'POST', `/issues/${id}/quoted?journal_id=${journal.id}`);
+t.check('reporter quotes a note', { requests: ['403 fetch'] });
+if (quoteNote !== 403) t.problems.push(`reporter quotes a note: HTTP ${quoteNote}, expected 403`);
 await showApi(t, 'Reporter quotes the issue (its description)', `POST /issues/${id}/quoted`, quote, '(refused, no description)');
 await t.shot('reporter-quote-403', 'Quoting the issue description is refused (403)');
 

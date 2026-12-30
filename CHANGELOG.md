@@ -13,9 +13,9 @@
 * Issue notification mails (new issue, update) leave the description, the notes
   and the attachment names out for a recipient who may not open the issue; the
   mail is still sent.
-* The diff of a description change (`/journals/:id/diff`) and quoting the issue
-  description in a reply (`POST /issues/:id/quoted`) are refused (403) to users
-  who may not open the issue.
+* The diff of a change in the history, quoting the issue or a note in a reply and
+  editing a note follow the issue page: they answer 403 to users who may not open
+  the issue.
 * Copying an issue (`/projects/:id/issues/:copy_from/copy` and the create that
   follows, and the copy of bulk edit) is refused (403) when the user may not
   open the source issue: the copy form is filled with its description.
