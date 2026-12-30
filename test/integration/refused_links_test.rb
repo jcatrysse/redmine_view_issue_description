@@ -39,6 +39,21 @@ class RefusedLinksTest < Redmine::IntegrationTest
     end
   end
 
+  # As redmine_issue_field_visibility does while a list is shown
+  test 'the assignee opens the issue from the list where that field is hidden from them' do
+    Issue.where(id: @related.id).update_all(assigned_to_id: @dlopper.id)
+    Issue.any_instance.stubs(:assigned_to).returns(nil)
+    Issue.any_instance.stubs(:assigned_to_id).returns(nil)
+
+    assert_equal [@related.id], Issue.vid_openable_ids([@parent.reload, @related.reload], @dlopper)
+    assert @related.detail_access_granted?(@dlopper)
+    get '/projects/ecookbook/issues', params: { set_filter: 1, c: ['subject'] }
+    assert_response :success
+    assert_select "tr#issue-#{@related.id} td.subject a[href='/issues/#{@related.id}']"
+    assert_select "tr#issue-#{@parent.id} td.subject", text: @parent.subject
+    assert_select "tr#issue-#{@parent.id} td.subject a", count: 0
+  end
+
   test 'an issue the user may not open has no link, one they may open has' do
     show
     assert_issue_links(0)

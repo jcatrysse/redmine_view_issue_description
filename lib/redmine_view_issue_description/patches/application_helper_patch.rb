@@ -69,7 +69,7 @@ module RedmineViewIssueDescription
         return false unless user.logged?
 
         principal_ids = [user.id, *user.group_ids]
-        return true if principal_ids.include?(issue.assigned_to_id)
+        return true if principal_ids.include?(issue[:assigned_to_id])
 
         @vid_watched_issue_ids ||= {}
         @vid_watched_issue_ids[user.id] ||= RedmineViewIssueDescription::WatchedClauseCache.watched_issue_ids(user)

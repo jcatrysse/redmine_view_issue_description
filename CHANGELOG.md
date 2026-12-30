@@ -16,6 +16,8 @@
 * The diff of a change in the history, quoting the issue or a note in a reply and
   editing a note follow the issue page: they answer 403 to users who may not open
   the issue.
+* An assignee opens their issues from the lists also where
+  redmine_issue_field_visibility hides the assignee from them.
 * Copying an issue (`/projects/:id/issues/:copy_from/copy` and the create that
   follows, and the copy of bulk edit) is refused (403) when the user may not
   open the source issue: the copy form is filled with its description.

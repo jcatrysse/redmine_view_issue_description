@@ -48,10 +48,13 @@ module RedmineViewIssueDescription
             RedmineViewIssueDescription::WatchedClauseCache.reading_for?(user) && persisted?
         end
 
+        # Reads the stored assignee: a plugin that hides the field from the user (redmine_issue_field_visibility)
+        # makes the readers answer nil while a list is shown.
         def vid_assigned_to?(user)
-          return !assigned_to.nil? && user.is_or_belongs_to?(assigned_to) unless vid_reading?(user)
+          return user.is_or_belongs_to?(association(:assigned_to).reader) unless vid_reading?(user)
 
-          !assigned_to_id.nil? && (assigned_to_id == user.id || user.group_ids.include?(assigned_to_id))
+          assignee_id = self[:assigned_to_id]
+          !assignee_id.nil? && (assignee_id == user.id || user.group_ids.include?(assignee_id))
         end
 
         def role_allows_issue_visibility?(role, user)
