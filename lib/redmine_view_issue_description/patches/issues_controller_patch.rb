@@ -33,7 +33,7 @@ module RedmineViewIssueDescription
 
         private
 
-        # before_action on show, edit and update (after core's find_issue). A refusal
+        # before_action on show, edit, update and issue_tab (after core's find_issue). A refusal
         # here halts the chain, so the action and every after_action of core and other
         # plugins are skipped: helpdesk's flash_helpdesk raised a 500 on a refused
         # update when the refusal happened inside the action.
@@ -462,7 +462,7 @@ end
 
 IssuesController.include(RedmineViewIssueDescription::Patches::IssuesControllerPatch::InstanceMethods)
 IssuesController.class_eval do
-  before_action :vid_authorize_issue_detail, only: [:show, :edit, :update]
+  before_action :vid_authorize_issue_detail, only: [:show, :edit, :update, :issue_tab]
   before_action :vid_authorize_copy, only: [:new, :create]
   before_action :vid_authorize_self_assignment, :vid_authorize_opening_change, only: [:bulk_update]
   after_action :inject_vid_api_sections, only: [:show]
