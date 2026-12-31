@@ -61,6 +61,7 @@ Rails.application.config.after_initialize do
   require_relative 'lib/redmine_view_issue_description/patches/activities_controller_patch'
   require_relative 'lib/redmine_view_issue_description/patches/webhook_patch'
   require_relative 'lib/redmine_view_issue_description/patches/agile_last_comment_patch'
+  require_relative 'lib/redmine_view_issue_description/patches/agile_journal_details_controller_patch'
   require_relative 'lib/redmine_view_issue_description/patches/application_helper_patch'
   require_relative 'lib/redmine_view_issue_description/patches/feed_links_patch'
   require_relative 'lib/redmine_view_issue_description/overrides/role_form_override'
