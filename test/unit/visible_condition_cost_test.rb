@@ -113,6 +113,37 @@ class VisibleConditionCostTest < ActiveSupport::TestCase
     end
   end
 
+  test 'past the limit a request that only reads looks the watched issues up, and finds the same issues' do
+    add_memberships(1)
+    project = @user.memberships.first.project
+    @role.update!(issues_visibility: 'own')
+    group = Group.generate!
+    group.users << @user
+    issues = Array.new(3) { Issue.generate!(project: project) }
+    issues.first(2).each { |issue| Watcher.create!(watchable: issue, user: @user) }
+    # watched twice, by the user and by the group: one issue
+    Watcher.create!(watchable: issues.first, user: group)
+
+    stub_const(RedmineViewIssueDescription::WatchedClauseCache, :NAMED_IDS, 2) do
+      reading(User.find(@user.id)) do
+        condition = Issue.visible_condition(User.current)
+        assert_not_includes condition, 'watchers', 'two issues, at the limit'
+        assert_equal issues.first(2).map(&:id), watched_in(project, condition)
+      end
+
+      Watcher.create!(watchable: issues.last, user: group)
+      reading(User.find(@user.id)) do
+        condition = Issue.visible_condition(User.current)
+        assert_includes condition, 'watchers', 'the third through the group, past the limit'
+        assert_equal issues.map(&:id), watched_in(project, condition)
+      end
+    end
+  end
+
+  def watched_in(project, condition)
+    Issue.joins(:project).where(project_id: project.id).where(condition).order(:id).pluck(:id)
+  end
+
   test 'a request that only reads finds nothing through watching for who watches nothing' do
     add_memberships(1)
     @role.update!(issues_visibility: 'own')

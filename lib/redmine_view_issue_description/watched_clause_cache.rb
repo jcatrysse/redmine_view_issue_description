@@ -12,6 +12,10 @@ module RedmineViewIssueDescription
   class WatchedClauseCache < ActiveSupport::CurrentAttributes
     attribute :clauses, :memberships, :first_projects, :reading, :watched_ids, :allowed_roles, :granted
 
+    # The most watched issues, groups included, a query names by id (Issue.vid_watched_sql).
+    # Measured with 100,000 issues: up to here no page gets measurably slower, at 30,000 the search does.
+    NAMED_IDS = 5000
+
     def self.fetch(key)
       self.clauses ||= {}
       return clauses[key] if clauses.key?(key)
