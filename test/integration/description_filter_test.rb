@@ -94,6 +94,26 @@ class DescriptionFilterTest < Redmine::IntegrationTest
     check.call(@assigned, @closed_to_user)
   end
 
+  # Redmine reads no session for .json and .xml: such a request is one of a visitor, whoever is logged in
+  test 'the API answers a session as it answers a visitor, a key and a password as the user' do
+    found = lambda do |format, params: filter('~', 'vidword'), headers: {}|
+      get "/projects/ecookbook/issues.#{format}", params: params.merge(limit: 100), headers: headers
+      assert_response :success
+      [@closed_to_user, @assigned].select { |issue| response.body.include?(issue.subject) }
+    end
+    member = [credentials('dlopper', 'foo'), { 'X-Redmine-API-Key' => @dlopper.api_key }]
+    visitor = Role.anonymous
+    visitor.remove_permission!(:view_issue_description, :view_watched_issues)
+    vid_grant(visitor, :view_issues)
+    %w[json xml].each do |format|
+      assert_empty found.call(format), format
+      assert_equal [@closed_to_user, @assigned], found.call(format, params: { set_filter: 1 }), format
+      member.each { |headers| assert_equal [@assigned], found.call(format, headers: headers), format }
+    end
+    vid_grant(visitor, :view_issue_description)
+    %w[json xml].each { |format| assert_equal [@closed_to_user, @assigned], found.call(format), format }
+  end
+
   if Redmine::Plugin.installed?(:redmine_agile)
     test 'the board of redmine_agile follows the list' do
       @project.enable_module!(:agile)
