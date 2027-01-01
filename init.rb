@@ -44,6 +44,7 @@ Rails.application.config.after_initialize do
   require_relative 'lib/redmine_view_issue_description/patches/attachment_access_patch'
   require_relative 'lib/redmine_view_issue_description/patches/query_patch'
   require_relative 'lib/redmine_view_issue_description/patches/issue_query_patch'
+  require_relative 'lib/redmine_view_issue_description/patches/description_filter_patch'
   require_relative 'lib/redmine_view_issue_description/patches/issue_last_notes_patch'
   require_relative 'lib/redmine_view_issue_description/patches/issue_search_patch'
   require_relative 'lib/redmine_view_issue_description/patches/activity_authors_patch'
