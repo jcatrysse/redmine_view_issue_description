@@ -83,6 +83,7 @@
   context menu: Issue#visible? asks the watchers only when Redmine itself does
   not show the issue, and the memberships of the user are loaded once per request.
   In a GET request the watched issues and the rights per project are read once too.
+  The queries of such a request name the watched issues instead of looking them up again.
 * Search decides in the database which descriptions and files count, in the search
   Redmine does anyway: it no longer searches twice or loads every issue and file found.
 * Issue lists, search and files also show the watched issues of a public project to

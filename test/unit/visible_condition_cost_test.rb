@@ -74,6 +74,57 @@ class VisibleConditionCostTest < ActiveSupport::TestCase
     assert_includes first, 'watchers'
   end
 
+  # As in a GET of the user, see IssueVisibleCostTest.
+  def reading(user)
+    RedmineViewIssueDescription::WatchedClauseCache.clear
+    RedmineViewIssueDescription::WatchedClauseCache.reading = true
+    User.current = user
+    yield
+  ensure
+    User.current = nil
+    RedmineViewIssueDescription::WatchedClauseCache.clear
+    RedmineViewIssueDescription::WatchedClauseCache.reading = nil
+  end
+
+  test 'a request that only reads names the watched issues, and finds the same issues' do
+    add_memberships(1)
+    project = @user.memberships.first.project
+    @role.update!(issues_visibility: 'own')
+    group = Group.generate!
+    group.users << @user
+    watched = Issue.generate!(project: project)
+    by_group = Issue.generate!(project: project)
+    other = Issue.generate!(project: project)
+    Watcher.create!(watchable: watched, user: @user)
+    Watcher.create!(watchable: by_group, user: group)
+    someone = User.generate!
+    Member.create!(principal: someone, project: project, roles: [@role])
+    asked = User.find(@user.id)
+    found = Issue.joins(:project).where(Issue.visible_condition(asked)).order(:id).pluck(:id)
+
+    reading(User.find(@user.id)) do
+      condition = Issue.visible_condition(User.current)
+      assert_not_includes condition, 'watchers'
+      assert_equal found, Issue.joins(:project).where(condition).order(:id).pluck(:id)
+      assert_includes found, watched.id
+      assert_includes found, by_group.id
+      assert_not_includes found, other.id
+      assert_includes Issue.visible_condition(someone), 'watchers', 'the subquery for anyone but the user who asks'
+    end
+  end
+
+  test 'a request that only reads finds nothing through watching for who watches nothing' do
+    add_memberships(1)
+    @role.update!(issues_visibility: 'own')
+    project = @user.memberships.first.project
+    Issue.generate!(project: project)
+    reading(User.find(@user.id)) do
+      condition = Issue.visible_condition(User.current)
+      assert_not_includes condition, 'watchers'
+      assert_empty Issue.joins(:project).where(project_id: project.id).where(condition).to_a
+    end
+  end
+
   test 'a role given through a group counts, also when the group is joined in the same request' do
     project = Project.generate!(enabled_module_names: %w[issue_tracking])
     project.trackers = Tracker.all.to_a

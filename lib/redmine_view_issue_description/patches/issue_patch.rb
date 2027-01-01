@@ -312,7 +312,15 @@ module RedmineViewIssueDescription
 
         # Watched by the user, or by a group of the user. Not correlated with the issue:
         # PostgreSQL would estimate a subquery per issue, and compile the query for it.
+        # In a request that only reads, the ids themselves: with a subquery PostgreSQL reads
+        # and sorts all issues for one page of the list.
         def vid_watched_sql(user)
+          if defined?(RedmineViewIssueDescription::WatchedClauseCache) &&
+             RedmineViewIssueDescription::WatchedClauseCache.reading_for?(user)
+            ids = RedmineViewIssueDescription::WatchedClauseCache.watched_issue_ids(user)
+            return ids.empty? ? '1=0' : "#{Issue.table_name}.id IN (#{ids.join(',')})"
+          end
+
           user_id = user.id.to_i
           <<~SQL.gsub(/\s+/, ' ').strip
             #{Issue.table_name}.id IN (
