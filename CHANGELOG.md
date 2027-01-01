@@ -54,6 +54,8 @@
   the description of the ticket.
 * The `helpdesk_ticket` API section follows the permission to view private
   notes.
+* The author of a private issue opens it with the issues visibility "All non
+  private issues" too, as Redmine shows it to them.
 * Closed projects: `view_issue_description`, `view_watched_issues` and
   `view_activities` keep working there, as core's view permissions do. Before,
   only assignees and administrators could still open an issue of a closed

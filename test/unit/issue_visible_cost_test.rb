@@ -327,8 +327,68 @@ class IssueVisibleCostTest < ActiveSupport::TestCase
       assert_equal one_by_one, in_sql, user.login
       one_by_one.size
     end
-    # The same numbers as before the rights were read once or decided in SQL
-    assert_equal [115, 80, 16, 32, 224], counts
+    # The same numbers as before the rights were read once or decided in SQL, and the private
+    # issues of their own that the first two see with issues visibility "default": 9 and 6
+    assert_equal [115 + 9, 80 + 6, 16, 32, 224], counts
+  end
+
+  # A role with view_issue_description opens exactly what its "Issues visibility" lets
+  # core show: the private issues of the author and the assignee with them.
+  %w[all default own].each do |visibility|
+    test "with view_issue_description and issues visibility #{visibility} the user opens what core shows them" do
+      role = Role.generate!(permissions: [:view_issues, :view_issue_description, :view_watched_issues], issues_visibility: visibility)
+      join(@user, role)
+      group = Group.generate!
+      group.users << @user
+      issues = [true, false].flat_map do |is_private|
+        [[@user, nil], [@author, @user.id], [@author, group.id], [@author, nil]].map do |author, assignee_id|
+          create_issue(is_private: is_private, author: author).tap { |issue| issue.update_columns(assigned_to_id: assignee_id) }
+        end
+      end
+      # First the four private ones: of the user, assigned to them, to their group, and neither
+      expected = issues.values_at(*{ 'all' => 0..7, 'default' => [0, 1, 2, 4, 5, 6, 7], 'own' => [0, 1, 2, 4, 5, 6] }[visibility])
+      assert_equal expected.map(&:id), issues.select { |issue| Issue.find(issue.id).visible_without_vid?(User.find(@user.id)) }.map(&:id), 'core itself'
+      assert_opened expected, issues, User.find(@user.id)
+
+      role.remove_permission!(:view_issue_description)
+      assert_opened issues.values_at(1, 2, 5, 6), issues, User.find(@user.id)
+    end
+  end
+
+  test 'the author opens a private issue only on a tracker of the role that lets them see it' do
+    first, second = Tracker.order(:id).first(2)
+    role = Role.generate!(permissions: [:view_issues, :view_issue_description], issues_visibility: 'default')
+    role.set_permission_trackers(:view_issue_description, [first.id])
+    role.save!
+    join(@user, role)
+    issues = [first, second].map { |tracker| create_issue(tracker: tracker, is_private: true, author: @user) }
+    assert_opened issues.first(1), issues, User.find(@user.id)
+  end
+
+  test 'a private issue of Anonymous opens for nobody who is not logged in' do
+    @project.update!(is_public: true)
+    Role.anonymous.update!(permissions: [:view_issues, :view_issue_description], issues_visibility: 'default')
+    issues = [true, false].map { |is_private| create_issue(is_private: is_private, author: User.anonymous) }
+    assert_opened issues.last(1), issues, User.anonymous
+  end
+
+  # One by one, in a GET and in SQL, with the watched issues by id and, above NAMED_IDS, by subquery
+  def assert_opened(expected, issues, user)
+    cache = RedmineViewIssueDescription::WatchedClauseCache
+    ids = expected.map(&:id).sort
+    Watcher.where(watchable: issues).delete_all # Redmine lets the author watch a new issue
+    cache.clear
+    assert_equal ids, Issue.where(id: issues).select { |issue| issue.detail_access_granted?(user) }.map(&:id).sort, 'one by one'
+    watch(create_issue, :user)
+    [cache::NAMED_IDS, 0].each do |named|
+      stub_const(cache, :NAMED_IDS, named) do
+        reading(user) do
+          assert_equal ids, Issue.where(id: issues).select { |issue| issue.detail_access_granted?(user) }.map(&:id).sort, "in a GET, #{named}"
+          assert_equal ids, Issue.joins(:project).where(id: issues).where(Issue.vid_openable_condition(user)).pluck(:id).sort, "in SQL, #{named}"
+          assert_equal ids, Issue.visible(user).where(id: ids).pluck(:id).sort, "the scope, #{named}"
+        end
+      end
+    end
   end
 
   test 'asking about another user in a GET reads only their rights in the project, and keeps nothing' do

@@ -64,13 +64,17 @@ module RedmineViewIssueDescription
           when 'all', ''
             true
           when 'default'
-            !respond_to?(:is_private?) || !is_private?
+            !respond_to?(:is_private?) || !is_private? || (user.logged? && vid_written_by?(user))
           when 'own'
-            # author_id first: the author is only loaded for the user's own issues
-            respond_to?(:author) && (!respond_to?(:author_id) || author_id == user.id) && user.is_or_belongs_to?(author)
+            vid_written_by?(user)
           else
             false
           end
+        end
+
+        # author_id first: the author is only loaded for the user's own issues
+        def vid_written_by?(user)
+          respond_to?(:author) && (!respond_to?(:author_id) || author_id == user.id) && user.is_or_belongs_to?(author)
         end
 
         def description_access_granted?(user, project_roles = nil)
@@ -248,7 +252,9 @@ module RedmineViewIssueDescription
             visibility =
               case role.issues_visibility.to_s
               when 'all', '' then '1=1'
-              when 'default' then "#{table_name}.is_private = #{connection.quoted_false}"
+              when 'default'
+                own = " OR #{table_name}.author_id = #{user.id.to_i}" if user.logged?
+                "(#{table_name}.is_private = #{connection.quoted_false}#{own})"
               when 'own' then "#{table_name}.author_id = #{user.id.to_i}"
               else '1=0'
               end
